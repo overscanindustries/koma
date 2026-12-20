@@ -2,6 +2,13 @@
 
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Faster RAW saving (`fastraw`): RAW + JPEG takes about 2-4 s per shot instead of 7-14 s. The RAW (DNG) file is
+  byte-identical to before; only the routine that packs it into 12-bit form runs about 3x fewer instructions.
+
 ## [1.0.0]
 
 ### Added
