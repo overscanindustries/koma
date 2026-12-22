@@ -56,7 +56,7 @@ tools/koma/koma smoke koma04.grmod
 
 | セット | 内容 |
 |---|---|
-| `koma04` | 現行のセット：メニュー、フォーカス・露出・表示の項目、ルック、SELECT、GRAIN/VIGNETTE、プレビュー、テザー、ライブビュー、ksettings、ピーキング、`waitdiag`（一時的な診断機能）、テザー停止の修正、設定の項目、設定I/O、テレメトリー |
+| `koma04` | 現行のセット：メニュー、フォーカス・露出・表示の項目、ルック、SELECT、GRAIN/VIGNETTE、プレビュー、テザー、ライブビュー、ksettings、ピーキング、`waitdiag`（一時的な診断機能）、テザー停止の修正、RAW保存の高速化（`fastraw`）、設定の項目、設定I/O、テレメトリー |
 | `koma04-lite` | `koma04`から`ksettings`、`peaking`、`waitdiag`を除いたもの |
 | `koma03`、`koma03io`、`koma03sio`、`koma03lv` | 以前のセット（ルック、GRAIN/VIGNETTE、プレビュー）と、その設定I/O版、ライブビュー版 |
 | `koma02`、`koma01` | より小さな、以前のセット |

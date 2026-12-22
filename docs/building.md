@@ -56,7 +56,7 @@ Named sets:
 
 | Set | Contents |
 |---|---|
-| `koma04` | The current set: menu, focus/exposure/display rows, looks, SELECT, GRAIN/VIGNETTE, preview, tether, live view, ksettings, peaking, `waitdiag` (temporary diagnostic), stall fix, settings rows, settings I/O, telemetry |
+| `koma04` | The current set: menu, focus/exposure/display rows, looks, SELECT, GRAIN/VIGNETTE, preview, tether, live view, ksettings, peaking, `waitdiag` (temporary diagnostic), stall fix, faster RAW saving (`fastraw`), settings rows, settings I/O, telemetry |
 | `koma04-lite` | `koma04` without `ksettings`, `peaking`, `waitdiag` |
 | `koma03`, `koma03io`, `koma03sio`, `koma03lv` | An earlier set (looks, GRAIN/VIGNETTE, preview) and its settings-I/O and live-view variants |
 | `koma02`, `koma01` | Smaller, earlier sets |

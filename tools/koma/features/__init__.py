@@ -10,6 +10,7 @@ REGISTRY = {"tone-r3": "tone_r3", "snap15": "snap15", "recipe-slots": "recipe_sl
             "adjdiag": "adjdiag", "settingsio": "settingsio", "settingsio-menu": "settingsio_menu",
             "clockkeep": "clockkeep", "battlog": "battlog", "fwtag": "fwtag"}
 REGISTRY["tether"] = "tether"   # USB tether
+REGISTRY["fastraw"] = "fastraw"   # faster RAW (DNG) saving: word-at-a-time 12-bit packer
 DEFAULT = ["tone-r3", "snap15", "recipe-slots"]
 # Koma 0.1 drop 1. `koma build --drop1` keeps the registered features and reports the missing ones.
 DROP1 = ["menu5", "snapdist", "fullpress", "fastkeys", "telemetry"]
@@ -80,6 +81,10 @@ SETS["koma04"] = SETS["koma04"][:_i] + ["battlog"] + SETS["koma04"][_i:]
 # no resident code. Right before settingsio: settingsio copies the slot into PARAM.CUR's KSIO header at its init.
 _i = SETS["koma04"].index("settingsio")
 SETS["koma04"] = SETS["koma04"][:_i] + ["fwtag"] + SETS["koma04"][_i:]
+# fastraw: faster RAW (DNG) saving (word-at-a-time 12-bit packer at 0xde818; byte-identical output). No rows,
+# settings or hooks: one DATA and one PTR record. Before settingsio-menu, so it is not in ESSENTIALS mode.
+_i = SETS["koma04"].index("settingsio-menu")
+SETS["koma04"] = SETS["koma04"][:_i] + ["fastraw"] + SETS["koma04"][_i:]
 # Fallback if koma04 does not fit the pool: koma04 without ksettings and peaking (and waitdiag, which needs ksettings).
 SETS["koma04-lite"] = [f for f in SETS["koma04"] if f not in ("ksettings", "peaking", "waitdiag")]
 # Per-set resident placement (`koma build --resident` overrides; unlisted sets: pool). koma04 links its resident block
