@@ -31,7 +31,7 @@ SET_LE = 0x1B8BA
 COUNT8, EXIF42 = 0x17FE96, 0x17ED3A
 COUNTS = [5395, 7200]
 SECONDS = [180, 240]
-ROWS = [dict(id="longexp", label="LONG EXP LIMIT", options=["180S", "240S"], byte=SET_LE, default=0, group="exposure")]
+ROWS = [dict(id="longexp", label="LONG EXP. LIMIT", options=["180S", "240S"], byte=SET_LE, default=0, group="exposure")]
 
 SRC = f"""
 .equ SET_LE, {SET_LE:#x}

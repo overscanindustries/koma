@@ -48,7 +48,7 @@ OPTIONS = {"chroma": "minimum |cb|+|cr| for a pixel to keep color (default 12)",
 VERSION = "2.0"
 
 STB, STMAGIC = 0x1B900, b"RCP6"     # bwrecipes store header (bwrecipes.MAGIC); +9 COLOR, +10 RANGE (bwrecipes.publish)
-STMAGIC5 = b"RCP5"                  # Koma 0.2.x header, same +9 / +10; accepted too
+STMAGIC5 = b"RCP5"                  # older store header, same +9 / +10; accepted too
 COLB, RNGB = STB + 9, STB + 10
 MODEB = 0x23B08A                    # cp+0x22: develop mode 0 color, 1 B&W, 2 toning
 COLORS = ["OFF", "RED", "ORANGE", "YELLOW", "GREEN", "BLUE", "MAGENTA"]
@@ -112,9 +112,11 @@ def reference_lut(key, thr=12, soft=8, order="cbcr"):
 
 def reference_pass(uv: bytes, stride, width, lines, lut):
     """Python model of the pixel pass over a UV plane (bytes from the plane base)."""
+    if width & 3 or width > stride:
+        return bytes(uv)
     out = bytearray(uv)
     for ln in range(lines):
-        for o in range(ln * stride, ln * stride + (width & ~3), 2):
+        for o in range(ln * stride, ln * stride + width, 2):
             c = lut[((out[o] >> 3) << 5) | (out[o + 1] >> 3)]
             if c == 0:
                 out[o], out[o + 1] = 0x80, 0x80
@@ -164,7 +166,7 @@ apply:
     movs r1, #0
     cmp r3, r2
     beq 3f
-    ldr r2, =STMAGIC5           @ Koma 0.2.x's 'RCP5' header (same +9 / +10)
+    ldr r2, =STMAGIC5           @ the older RCP5 header (same +9 / +10)
     cmp r3, r2
     bne 2f
 3:  ldrb r1, [r0, #9]
@@ -189,7 +191,7 @@ apply:
     ldr r0, [r6, #@O_LUT@]
     cmp r0, #0
     beq ap_res
-@ geometry: uv = [cp+0x58], stride = h[cp+0x5c], width = h[cp+0x5e] & ~3, lines = h[cp+0x60]
+@ geometry: uv = [cp+0x58], stride = h[cp+0x5c], width = h[cp+0x5e], lines = h[cp+0x60]
     movs r5, #@RES_GEOM@
     ldr r0, [r7, #0x58]
     movs r2, #0x5c
@@ -198,15 +200,15 @@ apply:
     ldrh r3, [r7, r3]
     movs r4, #0x60
     ldrh r4, [r7, r4]
-    lsrs r3, r3, #2
-    lsls r3, r3, #2
-    beq ap_res                  @ width < 4
+    cmp r3, #0
+    beq ap_res                  @ empty plane
     cmp r3, r2
     bhi ap_res                  @ width > stride
     movs r7, r0
     orrs r7, r2
+    orrs r7, r3
     lsls r7, r7, #30
-    bne ap_res                  @ uv or stride not word aligned
+    bne ap_res                  @ require aligned UV, stride and complete words per row
     movs r7, #1
     lsls r7, r7, #12
     cmp r2, r7
@@ -281,8 +283,9 @@ px_next:
     ldr r6, =state
     str r1, [r6, #@O_END@]      @ end of the last line walked
     ldrb r0, [r6, #@O_RUNS@]
-    adds r0, #1
+    cmp r0, #255
     beq ap_sat
+    adds r0, #1
     strb r0, [r6, #@O_RUNS@]
 ap_sat:
     movs r5, #@RES_RAN@

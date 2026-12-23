@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import zipfile
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import pytest
 from _util import fw
 from koma import loader as L
 from koma.cli import main
+from koma.linker import KOMA_VERSION
 
 
 def _stock(tmp_path):
@@ -88,19 +90,21 @@ def test_make_firmware_builds_the_koma10_image(tmp_path, capsys):
         L.build_koma10(bytes(bad))
 
 
-PACKAGE_DELTA = Path(__file__).resolve().parents[3] / "dist-release" / "koma-1.0.0.grmod.delta"
-PACKAGE_SHA256 = "dd67a69ec0de60997cc741351261b611a90142e09b9b1815ea3f8a315a0840c6"   # komainstall.PACKAGE_SHA256
+DIST = Path(__file__).resolve().parents[3] / "dist-release"
+RELEASE = json.loads((DIST / f"koma-{KOMA_VERSION}.json").read_text())
+PACKAGE_DELTA = DIST / RELEASE["package"]["delta"]["file"]
+PACKAGE_SHA256 = RELEASE["package"]["sha256"]
 
 
 def test_make_package_rebuilds_the_release_package(tmp_path, capsys):
     out = tmp_path / "GRMOD.BIN"
-    assert main(["make-package", str(_stock(tmp_path)), "--delta", str(PACKAGE_DELTA), "-o", str(out)]) == 0
+    assert main(["make-package", str(_stock(tmp_path)), "-o", str(out)]) == 0
     assert hashlib.sha256(out.read_bytes()).hexdigest() == PACKAGE_SHA256
     assert PACKAGE_SHA256 in capsys.readouterr().out
     # no window of DELTA_MIN_COPY stock bytes (other than 0x00/0xFF fill) is stored literally
-    stock, delta = fw.stock(), PACKAGE_DELTA.read_bytes()
-    k = L.DELTA_MIN_COPY
-    windows = {delta[i:i + k] for i in range(len(delta) - k + 1)}
+    stock, k = fw.stock(), L.DELTA_MIN_COPY
+    deltas = [(DIST / RELEASE[x]["delta"]["file"]).read_bytes() for x in ("package", "install", "remove")]
+    windows = {d[i:i + k] for d in deltas for i in range(len(d) - k + 1)}
     payload = stock[L.HEADER_SIZE:]
     shared = {payload[s:s + k] for s in range(len(payload) - k + 1)} & windows
     assert not [w for w in shared if w.strip(b"\0\xff")]

@@ -30,11 +30,12 @@ OPTIONS = {"threshold": "Y at or above which a pixel is marked (default 250; 233
            "lstep": "live lines per OSD line, Q8 (default 256 = 240-line live frame; 128 if it is 120 lines)"}
 
 SETB = 0x1B8B9
-ROWS = [dict(id="hilite", label="HIGHLIGHT ALRT", options=["OFF", "ON"], byte=SETB, default=0, group="display")]
+ROWS = [dict(id="hilite", label="HIGHLIGHT ALERT", options=["OFF", "ON"], byte=SETB, default=0, group="display")]
 
 PLANE1 = 0x302D58                 # 0xd4018(p) = 0x302d58 + (p-1) * 0xa8c0
 PLANE2 = PLANE1 + 0xA8C0
 LIVEPTR, TICK, ZOOM, APPST = 0x2CF640, 0x1BEDDC, 0x23B068, 0x23A874
+DSLOT, MONRUN = 0x1F501C, 0x1F502F  # display ring index (word), monitor running (byte)
 PBTAB = 0x2017FC                  # 0xf1d34: playback display buffer = [PBTAB + 4 * ([PBTAB + 8] & 1)]
 FLUSH = 0x174C05                  # Thumb stub -> ARM 0x6bbfc(plane, rect)
 LIVE_STATES = (2, 3, 5, 10, 12, 13)
@@ -57,6 +58,8 @@ def xtab_play():
 SRC = """
 .equ SETB, 0x{setb:x}
 .equ TICK, 0x{tick:x}
+.equ DSLOT, 0x{dslot:x}
+.equ MONRUN, 0x{monrun:x}
 .equ LIVEPTR, 0x{liveptr:x}
 .equ ZOOM, 0x{zoom:x}
 .equ APPST, 0x{appst:x}
@@ -168,8 +171,23 @@ live_img:                       @ r0 = live Y base, or 0 (digital zoom active / 
     ldrb r0, [r2, #5]
     lsrs r0, r0, #1
     bne li_no
-    ldr r2, =LIVEPTR
+    ldr r2, =MONRUN
+    ldrb r0, [r2, #0]
+    cmp r0, #1
+    bne li_no
+    ldr r2, =DSLOT
     ldr r0, [r2, #0]
+    cmp r0, #2
+    bhi li_no
+    lsls r0, r0, #2
+    ldr r2, =LIVEPTR
+    ldr r0, [r2, r0]
+    ldr r1, =(0x04000000 - 672 * 244)
+image_bounds:                   @ require the whole Y plane in the SDRAM window
+    ldr r2, =0x08000000
+    subs r2, r0, r2
+    cmp r2, r1
+    bhi li_no
     bx lr
 li_no:
     movs r0, #0
@@ -181,7 +199,8 @@ play_img:                       @ r0 = playback display buffer (0xf1d34)
     lsls r0, r0, #31
     lsrs r0, r0, #29
     ldr r0, [r2, r0]
-    bx lr
+    ldr r1, =(0x04000000 - 704 * 480)
+    b image_bounds
 
 app_live:                       @ r0 = 1 if the app state is one 0x2a090 treats as shooting
     ldr r2, =APPST
@@ -560,6 +579,8 @@ CHECKS = [
     (0xD3D48, "00302d58", "literal of 0xd4018"),
     (0x6A78C, 16, "0x6a770: tick [0x1bed60+0x7c] += 1 per OSD-task wake"),
     (0x6A508, "001bed60", "literal of 0x6a770"),
+    (0x9931C, "60b9", "0x991fa stores the display slot at 0x1f501c"),
+    (0x98814, "76f8", "monitor start sets 0x1f502f = 1"),
     (0x82868, "002cf640", "0x825c8 literal: live Y plane pointer"),
     (0x92D1C, 8, "0x92d1c: zoom struct (step = byte +5 >> 1)"),
     (0x95AFC, 8, "monitor loop: every-4th-frame gate before the hooked bl 0x6e91c at 0x95b04"),
@@ -578,7 +599,7 @@ def make(opts):
     lstep = int(opts.get("lstep", 256))
     if not 1 <= thresh <= 255 or not 1 <= col <= 15 or not 1 <= div <= 255 or lstep not in (128, 256):
         raise ValueError("hlalert: threshold 1..255, color 1..15, div 1..255, lstep 128 or 256")
-    src = SRC.format(setb=SETB, tick=TICK, liveptr=LIVEPTR, zoom=ZOOM, appst=APPST, pbtab=PBTAB, flush=FLUSH,
+    src = SRC.format(setb=SETB, tick=TICK, dslot=DSLOT, monrun=MONRUN, liveptr=LIVEPTR, zoom=ZOOM, appst=APPST, pbtab=PBTAB, flush=FLUSH,
                      thresh=thresh, col=col, colb=col * 0x11, div=div, maprow=MAPROW, mapoff=MAP_OFF,
                      mapbytes=MAP_BYTES, heapbytes=HEAP_BYTES, xtbytes=XT_BYTES,
                      stmask=sum(1 << s for s in LIVE_STATES), plane1=PLANE1, plane2=PLANE2, lstride=LIVE_STRIDE,
@@ -587,7 +608,7 @@ def make(opts):
     for c in checks:
         assert fw.ram(c.addr, len(c.before)) == c.before, f"hlalert check {c.addr:#x} does not match 2.40"
     return Feature(
-        name=NAME, version="1.0", summary=SUMMARY,
+        name=NAME, version="1.1", summary=SUMMARY,
         options=dict(threshold=thresh, color=col, div=div, lstep=lstep),
         source=src, init="koma_init", checks=checks,
         # smoke_reachable=False: the smoke never enters DISP 5 or playback, and the model has no monitor frames

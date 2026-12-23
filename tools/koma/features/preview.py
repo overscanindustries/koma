@@ -1,10 +1,12 @@
-"""preview: the LCD live view shows the active recipe (Koma 0.3). Needs bwrecipes; shares its tables and leaf routines.
+"""preview: the LCD live view shows the active recipe. Needs bwrecipes; shares its tables and leaf routines.
 
 Why: Koma writes recipe registers only inside still develop. Every way back into live view re-runs Ricoh's monitor
 preset after that (STATIC): monitor start 0x985a0, post-shot resume 0x95cd0, setting change 0x338cc. Each ends its
 color set-up with the mono/TE writer 0x8ff0e(cp+0x22); the setting change then rewrites the chroma gain once more
 (0x8f18c -> 0x922bc(0) at 0x8f1f0). The preview wraps those four calls and, after the stock write, re-applies the
-active recipe's color registers. No per-frame cost: it runs only on those transitions.
+active recipe's color registers. USB look switches must also request the stock setting change even when IMG SET
+doesn't change: SELECT and OFF rely on that change to replace any previous color matrix. pv_apply alone cannot
+restore stock registers. No per-frame cost: this runs only on transitions.
 
 Level A (default):
   hooks  0x98726 / 0x95e24 / 0x8f2e0  bl 0x8ff0e (r0 = the monitor's mono flag cp+0x22; r0 dead after the call)

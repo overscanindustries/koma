@@ -9,7 +9,7 @@ from _util import fw
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
 
 from koma.features import telemetry as T
-from koma.linker import link
+from koma.linker import KOMA_VERSION, link
 from koma.unitemu import ALLOC, FREE, RES_POOL, Unit
 
 FD = 0x7007
@@ -72,7 +72,7 @@ def fields(data):
 
 
 def test_install_writes_three_stages_and_decodes():
-    r = build()
+    r = build(cp15="on")
     u = TlmUnit(r.module)
     assert u.install() == 0 and u.callee_saved_ok
     assert u.file_ops == ["create /ATA1/KOMALOG.TXT", f"write {len(T.template())}", "close"] * 3
@@ -94,6 +94,7 @@ def test_install_writes_three_stages_and_decodes():
     assert struct.unpack(">I", u.read(RES_POOL + 12, 4))[0] == 1  # install still completes
     assert all(a >= HEAP or fw.PUBLISH <= a < fw.PUBLISH + 8 for a, _ in u.outside_writes())   # heap + publish
     d = T.describe(f)
+    assert d["BUILD"] == f"{r.manifest['build_id']} (KOMA {KOMA_VERSION} {r.manifest['build_id']})"
     assert d["STAGE"] == "all stages complete" and d["SMC"]["verdict"].startswith("coherent")
 
 
@@ -104,7 +105,8 @@ def test_cp15_off_has_no_mrc_and_logs_skip():
     u.install()
     f = fields(u.snapshots[-1])
     assert f["STAGE"] == 3 and f["CP15"] == T.CP15_SKIPPED_OPTION and f["MIDR"] is None
-    assert "mrc p15" in build().source.lower()
+    assert build().module == r.module
+    assert "mrc p15" in build(cp15="on").source.lower()
 
 
 def test_bad_option():

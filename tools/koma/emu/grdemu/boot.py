@@ -79,6 +79,7 @@ class Scenario:
     flash_initial_lock: str = "locked"
     flash_handoff_config: int = 0x40e0
     flash_faults: FlashFaults | None = None
+    sd_model: object | None = None          # sdhost.SdConfig: the firmware's FAT and SD driver against a card model
 
 
 class Emu:
@@ -114,7 +115,12 @@ class Emu:
         m.at(0x28800, lambda mm: mm.event("TASK", f"create name={mm.cstr(mm.r(0))!r} entry={mm.r(1):#x}"))
         m.at(0x5de6c, self._fatal)
         self.cpu1 = Cpu1(m, sc.keys)
-        self.files = FileLayer(m, sc.sdcard, sc.card_present, preload=sc.card_files)
+        self.sd = None
+        if sc.sd_model is not None:         # no FileLayer stub; the firmware's FAT and SD driver run
+            from .sdhost import install
+            self.sd = install(self, sc.sd_model)
+        else:
+            self.files = FileLayer(m, sc.sdcard, sc.card_present, preload=sc.card_files)
         if sc.confirm_update:
             m.at(0x5d330, self._dialog)
             m.at(0x5d3b8, self._dialog_wait)
@@ -178,7 +184,7 @@ class Emu:
 
     def report(self, reason, seconds):
         unknown_reads = {f"{a:#x}": n for a, n in sorted(self.unknown.read_counts.items())}
-        return {
+        rep = {
             "scenario": self.sc.name,
             "input_sha256": hashlib.sha256(self.image).hexdigest(),
             "stop_reason": reason,
@@ -198,3 +204,6 @@ class Emu:
             "stubs": self.cpu1.stub_notes + self.files.stub_notes,
             "simulated": True,
         }
+        if self.sd is not None:
+            rep["sd_model"] = self.sd.summary()
+        return rep

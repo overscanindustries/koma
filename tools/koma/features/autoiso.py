@@ -32,14 +32,14 @@ OFF_TVMIN, OFF_CEIL, OFF_CLAMP = 0x80, 0x47E, 0x49A
 
 # Maximum ISO: GR II offers 200..25600; this sensor's fixed-ISO range ends at 1600 (cp+9 code 8 = Sv 0x90 = gain 64),
 # so the AUTO ceiling stops there. Index -> gain (1/16 EV over ISO 100).
-ISO_OPTIONS = ["STOCK", "200", "400", "800", "1600"]
+ISO_OPTIONS = ["DEFAULT", "200", "400", "800", "1600"]
 ISO_GAIN = [None, 16, 32, 48, 64]
 # Slowest shutter: GR II offers Auto, 1/2 .. 1/250. Index -> Tv (16*log2(1/t), the nominal points of table 0x17ec3c).
-SS_OPTIONS = ["STOCK", "1/250", "1/125", "1/60", "1/30", "1/15", "1/8", "1/4", "1/2"]
+SS_OPTIONS = ["DEFAULT", "1/250", "1/125", "1/60", "1/30", "1/15", "1/8", "1/4", "1/2"]
 SS_TV = [None, 128, 112, 96, 80, 64, 48, 32, 16]
 
 ROWS = [dict(id="isomax", label="AUTO-ISO MAX", options=ISO_OPTIONS, byte=SET_ISO, default=0, group="exposure"),
-        dict(id="slowshut", label="SLOW SHUTTER", options=SS_OPTIONS, byte=SET_SS, default=0, group="exposure")]
+        dict(id="slowshut", label="MIN. SHUTTER", options=SS_OPTIONS, byte=SET_SS, default=0, group="exposure")]
 
 SRC = f"""
 .equ SET_ISO, {SET_ISO:#x}

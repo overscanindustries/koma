@@ -38,7 +38,7 @@ OPTIONS = {"threshold": "edge strength |dx|+|dy| at or above which a sample is m
 
 SETB = 0x1B8BF
 ROW_OPTIONS = ["OFF", "RED", "YELLOW"]
-ROWS = [dict(id="peaking", label="PEAKING", options=ROW_OPTIONS, byte=SETB, default=0, group="display")]
+ROWS = [dict(id="peaking", label="FOCUS PEAKING", options=ROW_OPTIONS, byte=SETB, default=0, group="display")]
 
 SITE, TARGET = 0x95AF4, 0x99A28
 PLANE1 = 0x302D58                 # 0xd4018(1)
@@ -166,12 +166,11 @@ peak:
     bcc pk_drop
     ldr r0, =SETB
     ldrb r0, [r0, #0]
-    cmp r0, #NOPT
+    subs r0, #1                 @ unsigned: OFF underflows, so skip palette lookup
+    cmp r0, #(NOPT - 1)
     bhs pk_off
     ldr r1, =coltab
     ldrb r0, [r1, r0]
-    cmp r0, #0
-    beq pk_off
     ldr r2, =ZOOM
     ldrb r1, [r2, #5]
     lsrs r1, r1, #1
@@ -183,8 +182,14 @@ peak:
     lsls r1, r1, #2
     ldr r2, =LIVEPTR
     ldr r1, [r2, r1]
-    cmp r1, #0
-    bne pk_run
+    @ Reject a stale pointer even when the ring index is valid. Unsigned
+    @ subtraction also rejects addresses below the SDRAM window.
+    movs r2, #1
+    lsls r2, r2, #27
+    subs r2, r1, r2
+    ldr r3, =(0x04000000 - 672 * 244)
+    cmp r2, r3
+    bls pk_run
 pk_off:
     movs r0, #0
     movs r1, #0
@@ -569,7 +574,7 @@ def make(opts):
                      nopt=len(ROW_OPTIONS), ny=g["ny"], groups=g["groups"], gstride=g["gstride"], ygroup=g["ygroup"],
                      yrowstep=step * YSTRIDE, prowskip=step * OSDROW - g["groups"] * g["gstride"],
                      bmbytes=g["bm_bytes"], cap=cap, ystride=YSTRIDE, samples=_samples(step),
-                     boff=", ".join(str(b) for b in g["boff"]), coltab=f"0, {red}, {yellow}, 0")
+                     boff=", ".join(str(b) for b in g["boff"]), coltab=f"{red}, {yellow}")
     checks = [Check(a, b, w) for a, b, w in fw.pinned(CHECKS, CHECKS_SHA256)]
     for c in checks:
         assert fw.ram(c.addr, len(c.before)) == c.before, f"peaking check {c.addr:#x} does not match 2.40"

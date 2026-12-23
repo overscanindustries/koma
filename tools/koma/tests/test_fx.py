@@ -1,4 +1,4 @@
-"""fx (Koma 0.3): GRAIN / VIGNETTE on the master Y plane, unit-emulated (Unicorn on the 2.40 payload, the module
+"""fx: GRAIN / VIGNETTE on the master Y plane, unit-emulated (Unicorn on the 2.40 payload, the module
 installed by its own installer).
 
 Two harnesses: the real hooked site (0x117380 `add r0, r4, #0` + the patched bl at 0x117382 -> handler -> pass ->
@@ -106,7 +106,7 @@ def flat(stride, width, lines, v):
 
 
 # ------------------------------------------------------------------ small planes, real site
-W, S, L = 2048, 2080, 6              # width^2 >= 2^22: the vignette is on; 32 bytes of padding per line
+W, S, L = 2048, 2080, 6              # unnormalized diagonal, 32 bytes of padding per line
 
 
 def test_rows_store_and_install():
@@ -156,12 +156,14 @@ def test_geometry_guards_leave_plane_untouched():
     u = unit()
     plane = X.synthetic_plane(S, W, L)
     for stride, width, lines, y in ((S, 8, L, Y),                       # width < 16
+                                    (S, W - 1, L, Y),                   # incomplete 16-pixel block
                                     (S, S + 16, L, Y),                  # width > stride
                                     (S, W, L, Y + 2),                   # misaligned
                                     (S + 2, W, L, Y),                   # stride misaligned
                                     (8192, W, L, Y),                    # stride > 4096
                                     (S, W, 0, Y), (S, W, 4097, Y),      # lines
                                     (S, W, L, 0x700000),                # below SDRAM
+                                    (S, W, L, 0xFFFFF000),              # wraparound end
                                     (S, W, 4000, 0x0BF00000)):          # past SDRAM end
         after, st, _ = shot(u, 3, 3, plane, stride, width, lines, y=y)
         assert after == plane and st[X.O_RES] == X.RES_GEOM, (stride, width, lines, hex(y))
@@ -253,8 +255,20 @@ def test_every_size_and_aspect():
         exp = X.reference_pass(plane, stride, w, h, 2, 2, seed_of(st), only=chk)
         for ln in chk:
             assert after[ln * stride:(ln + 1) * stride] == exp[ln * stride:(ln + 1) * stride], (w, h, ln)
-        vig_on = w * w + h * h >= X.MINDIAG
-        assert vig_on == (w >= 2048), (w, h)                            # 1280 x 960 and 640 x 480: no vignette
+
+
+def test_small_master_vignette_without_grain():
+    u = unit()
+    for w, h in ((640, 480), (1280, 960)):
+        plane = bytes([200]) * (w * h)
+        previous = 200
+        for level, target in enumerate((152, 114, 88), 1):
+            after, st, _ = full(u, 0, level, plane, w, w, h)
+            assert st[X.O_RES] == X.RES_RAN
+            assert after[w * (h // 2) + w // 2] in (199, 200)
+            assert abs(after[0] - target) <= 4 and after[0] < previous
+            assert abs(after[0] - after[-1]) <= 1
+            previous = after[0]
 
 
 def test_numpy_model_equals_reference():
@@ -288,3 +302,24 @@ def test_fx_off_builds():
         assert lay == want, opts                # without fx: same store bytes, GRAIN / VIGNETTE rows hidden
         assert selfcheck(r.module, r.manifest, verbose=False)["ok"], opts
     assert (B.MAGIC, B.STORE_VER, B.RECLEN, B.REC + B.N * B.RECLEN) == (b"RCP6", 6, 12, 0x1BA00)
+
+
+def test_effects_at_sdram_edge_respect_padding_and_last_block():
+    u = unit()
+    u.uc.mem_map(X.SDHI - 4096, 4096)
+    # Last valid stride ends at the memory boundary. The page beyond is
+    # unmapped, so any extra block or speculative next-line read will fault.
+    for stride, width, lines in ((16, 16, 1), (32, 16, 3), (4096, 4096, 1)):
+        start = X.SDHI - stride * lines
+        guard = b"\xa6" * (4096 - stride * lines)
+        src = flat(stride, width, lines, 127)
+        u.uc.mem_write(X.SDHI - 4096, guard + src)
+        _, st, _ = shot(u, 3, 3, src, stride, width, lines, y=start)
+        assert st[X.O_RES] == X.RES_RAN
+        result = u.read(X.SDHI - 4096, 4096)
+        assert result.startswith(guard)
+        for i in range(len(guard), 4096, stride):
+            assert result[i:i+width] != bytes([127]) * width
+            assert result[i+width:i+stride] == b"\x5a" * (stride - width)
+        _, st, _ = shot(u, 3, 3, src, stride, width, lines, y=start + 4)
+        assert st[X.O_RES] == X.RES_GEOM and u.read(X.SDHI - 4096, 4096) == result

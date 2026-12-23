@@ -21,10 +21,10 @@ decimal digits.
     reply is "200 -KSET <off>=<val>" (canonical decimal). Window (tools/komaset/settings-map.json):
         0x8b5..0x8cf  Koma rows (linker.ROW_BYTES; MENU LAYOUT / KOMA FEATURES act at the next boot)
         0x910..0x9ff  recipe records (20 x 12 B: p0..p8, kind, 0xa5, xor)
-        0xa00..0xa14  look FX table (0xa14: STANDARD, Look IA)
-        0xa15..0xa27  Look IA: pad, ADJ LEVER mask 0xa18..0xa1a + check 0xa1b, STANDARD's record 0xa1c..0xa27
+        0xa00..0xa13  look FX table
+        0xa14..0xa1b  unused, then the ADJ. DIAL mask 0xa18..0xa1a + check 0xa1b (lookpicker.MASK)
     Never: below 0x8b5 (stock bytes and the Koma header), 0x8d0..0x8ff (settings-io sub-header and its reserve),
-    0x900..0x90f (RCP6 header), 0xa28.. (incl. the checksum 0xffc).
+    0x900..0x90f (RCP6 header), 0xa1c.. (Koma 1.0's STANDARD record, MY SETTINGS slots, the checksum 0xffc).
     Live apply (option apply=on, the default): when idle (see v1.2 below; includes the monitor running, [0x1f502f] == 1;
     capture clears it before develop) and off >= 0x8c0 (recipe rows, records, FX table): $bwrecipes.on_change(val, addr) (the menu's own reconcile:
     edit rows -> record store, RECIPE row -> IMG SET base 1/3/6, SAVE TO CUSTOM / RESET), then
@@ -47,10 +47,11 @@ screen, 0x6f104() == 0, monitor running; else "451 -KSET busy"); written through
 apply=on a recipe edit that moves the IMG SET base also calls 0x553d4 (idle only), so cp+0x22 follows.
 
 v1.2: idle also needs RL1 (half-press) up: merged key scan 0x2b9d84[26] bit 0 clear and injected 0x2b9dd8[26] == 0.
-The live apply of a Koma-window write (reconcile + pv_apply) runs only when idle (was: monitor running); otherwise the
-byte is written, 200 is replied and the next menu / ADJ / shot sync takes it. Koma rows 0x8b5..0x8cf answer
-"451 -KSET busy" while the menu (overlay 5) or ADJ (6; bwrecipes' ADJ IMG SET lever writes the RECIPE row 0x8c0) is
-open, because their commit at close rewrites the rows; records and the FX table stay writable.
+v1.5: with live apply, writes to recipe rows, records and effects require idle.
+Non-idle writes return 451 busy before changing RAM. Active records and active FX
+must be edited via rows. Requests outside the current variant return 451 value.
+Explicit look selection and reset refresh stock monitor state even on the same base.
+-PEEK is opt-in via peek=on. No command record is installed for it by default.
 
 v1.3: -KSTA (diagnostic, read-only). The dead -FUPL record (ID 0x19; handler `bx lr` at 0xcd39c, nothing references
 the ID outside the table) becomes -KSTA, no arguments: one data frame of big-endian u32, the version word
@@ -85,10 +86,10 @@ from .. import firmware as fw
 from ..feature import Check, Feature, Patch, Pointer
 
 NAME = "ksettings"
-VERSION = "1.4"
+VERSION = "1.5"
 SUMMARY = ("USB live look editor: -KSET <off>,<val> writes a Koma settings byte (window-checked), -KGET <off>,<len> "
            "reads; -KSTA: read-only state snapshot (diagnostic)")
-OPTIONS = {"apply": "on (default; requires bwrecipes + preview) | off: write only, no live reconcile / preview re-apply"}
+OPTIONS = {"peek": "off (default) | on: opt into diagnostic RAM reads", "apply": "on (default; requires bwrecipes + preview) | off: write only, no live reconcile / preview re-apply"}
 
 REC_SET, REC_GET = 0x1FB6D0, 0x1FB6F4          # -SDIS, -GDIS records (36 B): [0] name [1] id [4] a,b [7] -SDIS [8] handler
 SET_NAME_BEFORE, GET_NAME_BEFORE = bytes.fromhex("000cb624"), bytes.fromhex("000cb62c")
@@ -153,7 +154,7 @@ def ksta_decode(data: bytes) -> dict:
 
 BLOCK = 0x1B000
 BLOCK_LEN = 0x1000
-WINDOW = [(0x8B5, 0x8D0, "Koma rows"), (0x910, 0xA00, "recipe records"), (0xA00, 0xA28, "look FX table, ADJ LEVER mask, STANDARD record")]
+WINDOW = [(0x8B5, 0x8D0, "Koma rows"), (0x910, 0xA00, "recipe records"), (0xA00, 0xA1C, "look FX table, ADJ. DIAL mask")]
 APPLY_FROM = 0x8C0                               # recipe rows, records and FX table: reconcile + preview re-apply
 ROW_BASE = 0x8B0
 KGET_MAX = 0x1000
@@ -231,6 +232,8 @@ def model(off: int, val: int, counts: dict, idle: bool = True, overlay: int = 0)
         return S451_VALUE
     if WINDOW[0][0] <= off < WINDOW[0][1] and overlay in (5, 6):
         return S451_BUSY
+    if off >= APPLY_FROM and (overlay or not idle):
+        return S451_BUSY
     return f"200 -KSET {off}={val}\r\n"     # the camera echoes the argument strings as sent
 
 
@@ -248,18 +251,67 @@ def count_table(rows) -> bytes:
     return bytes(t)
 
 
-def _source(rows, apply: bool) -> str:
+def _source(rows, apply: bool, peek=False) -> str:
     (w0, w1, _), (w2, _, _), (_, w3, _) = WINDOW
     cnt = ", ".join(str(b) for b in count_table(rows))
     masks = "".join(f"    .word {sum(1 << v for v in c):#x}\n" for c in CLASSES)
     setters = "".join(f"    .word {a | 1:#x}\n" for a in SETTERS)
     stock = "".join(f"    .hword {o:#x}\n    .byte {c}, {i}\n" for o, c, i, _ in STOCK)
     ksta_tab = "".join(f"    .word {a | _WCODE[w] << 28:#x}    @ {n}\n" for n, a, w in KSTA_WORDS)
+    guard = f"""
+    cmp r3, #{APPLY_FROM - w0}
+    blo ks_store
+    bl ks_idle
+    adr r0, s451b
+    bne ks_rep
+    ldr r1, ={BLOCK + APPLY_FROM:#x}
+    ldrb r2, [r1]                   @ current look id
+    ldr r0, ={APPLY_FROM:#x}
+    subs r3, r4, r0
+    cmp r3, #0
+    beq ks_store                    @ select look
+    cmp r3, #16
+    bhs ks_direct
+    cmp r3, #6
+    blo ks_store
+    cmp r3, #8
+    bhi ks_store
+    ldr r1, ={BLOCK + 0x908:#x}
+    ldrb r2, [r1]
+    cmp r2, #2
+    bhi ks_invalid
+    adds r1, r2, r2
+    adds r1, r1, r2
+    adds r1, r1, r3
+    subs r1, #6
+    adr r0, ks_variants
+    ldrb r1, [r0, r1]
+    cmp r5, r1
+    blo ks_store
+ks_invalid:
+    adr r0, s451v
+    b ks_rep
+ks_direct:
+    subs r2, #1
+    cmp r2, #20
+    bhs ks_store
+    ldr r0, =0xa00
+    adds r0, r0, r2
+    cmp r4, r0
+    beq ks_invalid                  @ active FX is owned by the edit rows
+    movs r0, #12
+    muls r2, r0
+    ldr r0, =0x910
+    adds r0, r0, r2
+    subs r0, r4, r0
+    cmp r0, #12
+    blo ks_invalid                  @ active record is owned by the edit rows
+ks_store:
+""" if apply else ""
     apply_src = f"""
     cmp r3, #{APPLY_FROM - w0:#x}   @ off >= 0x8c0: recipe rows, records, FX table
     blo 4f
-    bl ks_idle                      @ v1.2: live apply only when idle (monitor running, no menu / ADJ / detail screen,
-    bne 4f                          @ no command outstanding, RL1 up); else the byte stays and the next sync takes it
+
     ldr r2, ={BLOCK + 0x30:#x}
     ldrb r2, [r2]
     push {{r2}}                      @ IMG SET before the reconcile
@@ -273,13 +325,20 @@ def _source(rows, apply: bool) -> str:
     ldr r0, ={BLOCK + 0x30:#x}
     ldrb r0, [r0]
     cmp r0, r2
-    beq 4f                          @ base unchanged: pv_apply was enough
+    bne 8f
+    ldr r0, ={APPLY_FROM:#x}
+    cmp r4, r0
+    beq 8f                          @ same base can still leave stale monitor registers
+    adds r0, #11
+    cmp r4, r0
+    bne 4f
+8:
     bl ks_idle                      @ base moved (B&W / color / toned): the stock setting change refreshes cp+0x22
     bne 4f
     ldr r3, ={STOCK_APPLY + 1:#x}
     bl ks_call_r3
 4:""" if apply else ""
-    return f"""
+    src = f"""
 @ kset_handler / kget_handler(r0 = char **reply, r1 = int *len), run in tDcx by the -SDIS / -GDIS records.
 @ r4 = a, r5 = b, r6 = reply ptr, r7 = len ptr.
 kset_handler:
@@ -289,7 +348,7 @@ kset_handler:
     b ks_501                        @ (out of bne range since v1.2)
 0:    adr r0, s451v
     cmp r5, #0xff
-    bhi ks_rep
+    bhi ks_early_rep
     adr r1, ks_stock                @ stock whitelist (v1.1)
 5:  ldrh r2, [r1]
     cmp r2, #0
@@ -303,13 +362,13 @@ kset_handler:
     adr r3, ks_masks
     ldr r2, [r3, r2]
     cmp r5, #31
-    bhi ks_rep
+    bhi ks_early_rep
     lsrs r2, r5
     lsrs r2, r2, #1
-    bcc ks_rep
+    bcc ks_early_rep
     bl ks_idle
     adr r0, s451b
-    bne ks_rep
+    bne ks_early_rep
     ldrb r3, [r1, #3]               @ stock setter index, 0 = plain byte
     movs r0, r5
     cmp r3, #0
@@ -325,6 +384,8 @@ kset_handler:
 7:  ldr r3, ={STOCK_APPLY + 1:#x}
     bl ks_call_r3                   @ 0x553d4: snapshot 0x54d84 -> 0x2103 -> 0x338cc (cp, live view), flag 0x1befc2
     b ks_ok
+ks_early_rep:
+    b ks_rep
 ks_koma:
     adr r0, s451v
     ldr r1, ={w0:#x}
@@ -350,8 +411,12 @@ ks_koma:
     movs r2, #{(w3 - w2) // 2:#x}
     lsls r2, r2, #1
     cmp r1, r2
-    bhs ks_rep                      @ not 0x910..0xa27
-3:  ldr r1, ={BLOCK:#x}
+    bhs ks_rep                      @ outside the window
+3:
+{guard}
+    ldr r1, ={BLOCK:#x}
+    ldr r3, ={w0:#x}
+    subs r3, r4, r3
     adds r1, r1, r4
     strb r5, [r1]                   @ the one write to the settings block
 {apply_src}
@@ -635,6 +700,9 @@ ks_call_r3:
     bx r3
 .ltorg
 .p2align 2
+ks_variants:
+    .byte 5,5,5, 7,7,7, 6,2,7
+.p2align 2
 ks_cnt:                             @ option count per byte 0x8b5..0x8cf (0 = no row)
     .byte {cnt}
 .p2align 2
@@ -675,6 +743,12 @@ ksta_ext:                           @ v1.4: -KSTA extension routine (waitdiag in
 ksta_tab:                           @ address | width code << 28 (0 word, 1 halfword, 2 byte), KSTA_WORDS order
 {ksta_tab}ksta_end:
 """
+
+
+    if not peek:
+        src = src[:src.index("@ kpeek_handler")] + src[src.index("@ ks_pre (leaf)"):]
+        src = src.replace('kpeek_name:\n    .asciz "-PEEK"\n', '')
+    return src
 
 
 def _rec_checks():
@@ -742,10 +816,14 @@ def make(opts):
     if apply not in ("on", "off"):
         raise ValueError(f"ksettings.apply={apply!r}: use on or off")
     on = apply == "on"
+    peek_opt = str(opts.get("peek", "off")).lower()
+    if peek_opt not in ("on", "off"):
+        raise ValueError("ksettings.peek: use on or off")
+    peek = peek_opt == "on"
     checks = CHECKS + STOCK_CHECKS + (APPLY_CHECKS if on else [])
     return Feature(
-        name=NAME, version=VERSION, summary=SUMMARY, options=opts, source=_source([], on),
-        late_source=lambda rows: _source(rows, on),
+        name=NAME, version=VERSION, summary=SUMMARY, options=opts, source=_source([], on, peek),
+        late_source=lambda rows: _source(rows, on, peek),
         pointers=[Pointer(REC_SET, SET_NAME_BEFORE, "kset_name", why="-SDIS record name -> \"-KSET\""),
                   Pointer(REC_SET + 0x20, SET_HANDLER_BEFORE, "kset_handler", thumb=True,
                           why="-SDIS record handler (bx lr 0xcd398) -> kset_handler"),
@@ -755,16 +833,16 @@ def make(opts):
                   Pointer(REC_STA, STA_NAME_BEFORE, "ksta_name", why="-FUPL record name -> \"-KSTA\" (v1.3)"),
                   Pointer(REC_STA + 0x20, STA_HANDLER_BEFORE, "ksta_handler", thumb=True,
                           why="-FUPL record handler (bx lr 0xcd39c) -> ksta_handler (read-only state snapshot)"),
-                  Pointer(REC_PEEK, PEEK_NAME_BEFORE, "kpeek_name", why="-PWOF record name -> \"-PEEK\" (v1.4)"),
+                  *([Pointer(REC_PEEK, PEEK_NAME_BEFORE, "kpeek_name", why="-PWOF record name -> \"-PEEK\" (v1.4)"),
                   Pointer(REC_PEEK + 0x20, PEEK_HANDLER_BEFORE, "kpeek_handler", thumb=True,
-                          why="-PWOF record handler (bx lr 0xcd396) -> kpeek_handler (read-only RAM peek)")],
+                          why="-PWOF record handler (bx lr 0xcd396) -> kpeek_handler (read-only RAM peek)")] if peek else [])],
         patches=[Patch(REC_SET + 0x10, bytes(4), struct.pack(">I", 1), "-SDIS record [4]: parse `a,b` (off, val)"),
                  Patch(REC_SET + 0x1C, struct.pack(">I", 1), bytes(4),
                        "-SDIS record [7]: no stock -SDIS field (it would consume the arguments)"),
                  Patch(REC_GET + 0x10, bytes(4), struct.pack(">I", 1), "-GDIS record [4]: parse `a,b` (off, len)"),
-                 Patch(REC_PEEK + 4, bytes(4), struct.pack(">I", ID_PEEK),
+                 *([Patch(REC_PEEK + 4, bytes(4), struct.pack(">I", ID_PEEK),
                        "-PWOF record id 0 -> 0x25 (the parser refuses id 0; the dispatcher looks handlers up by id)"),
-                 Patch(REC_PEEK + 0x10, bytes(4), struct.pack(">I", 1), "-PWOF record [4]: parse `a,b` (addr, len)")],
+                 Patch(REC_PEEK + 0x10, bytes(4), struct.pack(">I", 1), "-PWOF record [4]: parse `a,b` (addr, len)")] if peek else [])],
         exports=["ksta_ext"],
         checks=[Check(a, fw.ram(a, n), w) for a, n, w in checks],
         requires=["bwrecipes", "preview"] if on else [])

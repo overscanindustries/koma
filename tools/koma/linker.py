@@ -15,7 +15,8 @@ resident segment there, relocates it, runs feature inits, then with IRQ/FIQ mask
 manifest installed. It always returns 0 so the loader frees the transient body; only the resident segment stays.
 Any failure before the first write frees what it took and returns 0 with RAM untouched.
 
-Record: u32 addr, u16 kind, u16 len, u32 next (bytes to the next record), before[pad4], payload
+Record (format 2): u32 addr, u8 kind, u8 len, u16 next (bytes to the next record), before[pad4], payload
+(format 1, Koma 1.0: u32 addr, u16 kind, u16 len, u32 next)
   kind 0 CHECK  no payload
   kind 1 DATA   after[pad4]
   kind 2 BL     u32 resident offset of the handler -> Thumb BL at addr (len 4)
@@ -52,7 +53,7 @@ from .installer import INSTALLER_SRC
 
 from .vendor import grmod   # pack_module / parse_module: the loader's container
 
-KOMA_VERSION = "1.0.0"            # Koma package X.Y.Z (docs/versioning.md), the public release
+KOMA_VERSION = "1.1.0"            # Koma package X.Y.Z (docs/versioning.md), the public release
 RICOH_VERSION = "2.40"            # the Ricoh firmware every Koma build patches
 # Internal compatibility field: the lowest Koma firmware generation this package runs on (1 = the flash-1 card-module
 # loader, 2 = adds SDHC and the /IROM fallback). Never shown to users; the app says "Needs a newer Koma firmware."
@@ -73,7 +74,7 @@ def photo_tag(version: str = KOMA_VERSION) -> str:
     return tag
 
 BODY_MAGIC, MANIFEST_MAGIC = b"KMOD", b"KOMA"
-FORMAT = 1
+FORMAT = 2
 K_CHECK, K_DATA, K_BL, K_PTR, K_BLHI = 0, 1, 2, 3, 4
 KIND_NAMES = {K_CHECK: "check", K_DATA: "data", K_BL: "bl", K_PTR: "ptr", K_BLHI: "blhi"}
 BL_KINDS = ("bl", "blhi")         # manifest / inspector kind names whose final site bytes are a Thumb BL
@@ -644,6 +645,15 @@ def feature_hash(f: Feature) -> str:
 
 # ------------------------------------------------------------------ link
 
+def _split(r: Record, most: int = 252) -> list[Record]:
+    """A record's length field is one byte; longer CHECK / DATA records become several."""
+    if len(r.before) <= 255:
+        return [r]
+    return [dataclasses.replace(r, addr=r.addr + i, before=r.before[i:i + most],
+                    after=r.after[i:i + most])
+            for i in range(0, len(r.before), most)]
+
+
 def link(features: list[Feature], publish: bool = True, image_check: bool = True, resident=None) -> LinkResult:
     """resident: None / "pool" (KernPool block, relocated at install) or a static address / "static[:ADDR]"
     (linked at that address, no relocation list, no pool block; see the module docstring)."""
@@ -681,7 +691,11 @@ def link(features: list[Feature], publish: bool = True, image_check: bool = True
                 return CORE_EXPORTS[sym]
             if feat not in by:
                 raise LinkError([f"{user.name}: references ${feat}.{sym} but {feat} is not selected"])
-            if feat not in user.requires:
+            # The importer is transient. Its optional callback is guarded by koma_ess.
+            # A hard dependency would keep all recipe code in ESSENTIAL builds.
+            import_callback = (user.transient and user.name == "settingsio"
+                               and feat == "bwrecipes" and sym == "after_import")
+            if feat not in user.requires and not import_callback:
                 raise LinkError([f"{user.name}: references ${feat}.{sym} without `requires=[{feat!r}]`"])
             if sym not in by[feat].exports:
                 raise LinkError([f"{user.name}: ${feat}.{sym} is not exported by {feat}"])
@@ -735,6 +749,7 @@ def link(features: list[Feature], publish: bool = True, image_check: bool = True
                               why="publish magic"))
         records.append(Record(K_PTR, fw.PUBLISH + 4, fw.ram(fw.PUBLISH + 4, 4), target="koma_manifest", owner="koma",
                               why="publish manifest pointer"))
+    records = [part for r in records for part in _split(r)]
     # checks first (cheap early reject), then the records of gated features last: the installer stops applying at
     # koma_recs_gated when ESSENTIALS is latched
     records.sort(key=lambda r: (0 if r.kind == K_CHECK else 2 if r.owner in gated else 1, r.addr))
@@ -766,9 +781,9 @@ def link(features: list[Feature], publish: bool = True, image_check: bool = True
         if i == first_gated:
             s.append("koma_recs_gated:")
         n = len(r.before)
-        size = 12 + len(_pad4(r.before)) + (len(_pad4(r.after)) if r.kind == K_DATA else
+        size = 8 + len(_pad4(r.before)) + (len(_pad4(r.after)) if r.kind == K_DATA else
                                              4 if r.kind in (K_BL, K_PTR, K_BLHI) else 0)
-        s.append(f"    .word 0x{r.addr:08x}\n    .hword {r.kind}, {n}\n    .word {size}    @ {r.owner}: {r.why}")
+        s.append(f"    .word 0x{r.addr:08x}\n    .byte {r.kind}, {n}\n    .hword {size}    @ {r.owner}: {r.why}")
         s.append(_bytes_asm(_pad4(r.before), files, f"rec{i}b"))
         if r.kind == K_DATA:
             s.append(_bytes_asm(_pad4(r.after), files, f"rec{i}a"))

@@ -1,4 +1,4 @@
-"""preview (Koma 0.3): live-view recipe re-apply, unit-emulated (Unicorn on the 2.40 payload, firmware callees faked
+"""preview: live-view recipe re-apply, unit-emulated (Unicorn on the 2.40 payload, firmware callees faked
 where noted). Built together with bwrecipes, whose tables and leaf routines it shares.
 
 Covered: install and records (5 Thumb BL hooks; level C: 2 veneer pointers); at each of the four monitor sites the
@@ -169,6 +169,23 @@ def test_select_recipe_chroma_only():
     for site in SITES:
         last, _ = run_site(u, site, mono=0)
         assert last["12018004"] == want["12018004"] and last["12018104"] == "00000000", (hex(site), last)
+
+
+def test_usb_switch_to_select_or_off_requests_stock_refresh():
+    """Only stock can restore the previous matrix. Exercise the real USB parser and capture the refresh request."""
+    import test_ksettings as k
+
+    for destination in (TB.rid("SELECT"), 0):
+        u = k._unit()
+        u.stub(k.K.STOCK_APPLY, "stock_refresh")
+        u.uc.mem_write(k.K.MONO_FLAG, bytes(1))
+        u.uc.mem_write(k.BLK + 0x30, b"\x01")
+        for look in (TB.rid("SLIDE 50"), destination):
+            k._idle(u)
+            reply, *_ = k._kset(u, B.ACT - k.BLK, look)
+            assert reply.startswith("200") and u.u8(B.ACT) == look
+            assert u.u8(k.BLK + 0x30) == 1
+        assert [name for name, *_ in u.calls].count("stock_refresh") == 1
 
 
 def test_setting_change_chroma_site_runs_real_preset():

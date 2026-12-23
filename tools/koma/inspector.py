@@ -33,9 +33,11 @@ def parse(module: bytes) -> dict:
         addr, = struct.unpack_from(">I", body, off)
         if addr == 0:
             break
-        kind, n, size = struct.unpack_from(">HHI", body, off + 4)
-        before = body[off + 12:off + 12 + n]
-        pay = off + 12 + n + (-n % 4)
+        hdr = ">HHI" if fmt == 1 else ">BBH"
+        kind, n, size = struct.unpack_from(hdr, body, off + 4)
+        at = off + 4 + struct.calcsize(hdr)
+        before = body[at:at + n]
+        pay = at + n + (-n % 4)
         r = dict(kind=KIND_NAMES.get(kind, f"?{kind}"), addr=addr, len=n, before=before, record_offset=off)
         if kind == K_DATA:
             r["after"] = body[pay:pay + n]
@@ -94,11 +96,19 @@ def verify_against_image(p) -> list[str]:
     return out
 
 
+def has_cp15_probe(body: bytes) -> bool:
+    """Match the complete ARM telemetry probe in the package, even without a sidecar."""
+    signature = bytes.fromhex("ee101f10 e5801000 ee101f30 e5801004 ee111f10 e5801008")
+    return signature in body
+
+
 def describe(module: bytes) -> str:
     p = parse(module)
     h, m = p["header"], p["manifest"]
     lines = [f"GRMOD {p['container']['bytes']} B  sha256 {p['container']['sha256']}",
              f"Koma format {h['format']}  publish={'yes' if h['publish'] else 'no'}  entry {p['container']['entry']:#x}"]
+    lines.append("EMULATOR ONLY: CP15 telemetry hangs this camera" if has_cp15_probe(p["body"])
+                 else "CP15 telemetry probe absent")
     if m:
         lines.append(f"{m['version']}  build {m['build_id']} ({'ok' if build_id_ok(p) else 'MISMATCH'})")
         for f in m["features"]:

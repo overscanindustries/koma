@@ -6,9 +6,19 @@ The tool runs on the host only and never touches a camera, card or USB. For a wa
 
 ## Your firmware
 
-Koma's source holds no Ricoh bytes. Every command except `make-loader` reads a Ricoh 2.40 file, given by `--firmware PATH` (before or after the command) or, failing that, `KOMA_FIRMWARE=PATH`. With neither set, the command stops with an error. PATH can be `qrflect3`, Ricoh's `gr-240.exe`, a zip holding `qrflect3`, or the bare payload; each is checked by sha256. `smoke` needs the full `qrflect3`, not the bare payload. The unit tests need `KOMA_FIRMWARE` too.
+Koma's source holds no Ricoh bytes. Every command except the ones that take the stock file as an argument, and `make-installer`, reads a Ricoh 2.40 file, given by `--firmware PATH` (before or after the command) or, failing that, `KOMA_FIRMWARE=PATH`. With neither set, the command stops with an error. PATH can be `qrflect3`, Ricoh's `gr-240.exe`, a zip holding `qrflect3`, or the bare payload; each is checked by sha256. `smoke` needs the full `qrflect3`, not the bare payload. The unit tests need `KOMA_FIRMWARE` too.
 
 The assembler is LLVM 20. It is found through `KOMA_LLVM` (the directory holding `llvm-mc`), then Homebrew `llvm@20`, then `PATH`.
+
+## Rebuild the release
+
+One command builds Koma from source and writes what `dist-release/` ships:
+
+```
+KOMA_FIRMWARE=<qrflect3 | gr-240.exe | zip> tools/koma/koma make-release -o dist-release --modules build
+```
+
+`build/` gets `koma-1.1.0.grmod` (the package, set `koma11`), `koma-1.1.0-install.grmod` and `koma-1.1.0-remove.grmod`. Those hold Ricoh's bytes, so only their deltas ship. `dist-release/koma-1.1.0.json` describes all three: names, sizes, checksums, SHA-256, build id, accepted firmware and earlier packages. The build is reproducible, and a test fails when `dist-release/` differs from the source. The package alone is `koma build --features koma11`.
 
 ## Commands
 
@@ -16,7 +26,7 @@ The assembler is LLVM 20. It is found through `KOMA_LLVM` (the directory holding
 
 ```
 tools/koma/koma list
-tools/koma/koma build --features koma02 --opt telemetry.cp15=off -o koma.grmod
+tools/koma/koma build --features koma11 -o koma.grmod
 tools/koma/koma inspect koma.grmod
 tools/koma/koma selfcheck koma.grmod [--json report.json]
 tools/koma/koma smoke koma.grmod [--feature NAME] [--json report.json]
@@ -31,19 +41,26 @@ KOMA_FIRMWARE=<file> .venv/bin/python tools/koma/tests/run_tests.py [-k text]
 | `inspect` | Decodes a module and checks every before-byte against 2.40 and the build id |
 | `selfcheck` | Static (capstone) and unit-emulated install, shot and negative checks on a finished module |
 | `smoke` | One emulator boot and one shot; PASS or FAIL per feature. About 2 minutes, simulated, not hardware evidence |
+| `make-release` | Builds the release set; see above |
+| `make-package`, `package-delta` | Rebuild a module from its delta and your stock file; encode one |
+| `make-firmware` | Builds the Koma 1.0 firmware image from your stock file |
+| `make-once`, `make-remove` | Card programs that install a package in the camera's internal storage, or remove it. They run once, take themselves off the card, and run only on the Koma 1.0 firmware and its preview build. See `irom.py` |
+| `make-installer` | The general card program: installs any package, removes or lists. It stays on the card |
 | `make-loader` | Builds the generation 1 image from your stock 2.40 file; needs no `--firmware` |
 
 ### Build options
 
-`--features` takes feature names or a named set. `--opt FEATURE.OPTION=VALUE` is repeatable and the feature must be in the list. Camera builds must pass `--opt telemetry.cp15=off`: reading CP15 hangs the camera's core at boot. Copy the module to the card root as `GRMOD.BIN`.
+`--features` takes feature names or a named set. `--opt FEATURE.OPTION=VALUE` is repeatable and the feature must be in the list. `telemetry.cp15` stays off in a camera build: reading CP15 hangs the camera's core at boot, and `build` refuses it without `--emulator-only`. Copy the module to the card root as `GRMOD.BIN`.
 
 ### Features
 
-Features are registered in `features/__init__.py`; `koma list` prints them with their options. They include `menu5`, `snapdist`, `fullpress`, `fastkeys`, `autoiso`, `longexp`, `hlalert`, `bwrecipes`, `selcolour`, `fx`, `preview`, `peaking`, `ksettings`, `settingsio`, `tether`, `liveview`, `stallfix`, `rootlist` (FAT32 card-root listing fix), `clockkeep` (restores a lost clock from `/ATA1/KOMATIME.TXT`, transient), `waitdiag`, `telemetry`, `adjdiag` (diagnostic), plus `tone-r3`, `snap15`, `recipe-slots` (older, superseded) and `colourprobe` (hardware probe).
+Features are registered in `features/__init__.py`; `koma list` prints them with their options.
 
 ### Named sets
 
-`koma04` and `koma04-lite` (the full package, which includes `rootlist` and `clockkeep`, and a smaller variant), `koma03`, `koma03sio`, `koma03io`, `koma03lv` (the same set with settings I/O and live view variants), `koma03clock` (koma03 with `clockkeep` before `telemetry`; add `--opt telemetry.clock=on` for the KOMALOG `CLOCK` line), `koma02`, `koma01`, `drop1`, `drop2`, `drop3` (earlier drops; `drop3` equals `koma01`), and `probe` (`colourprobe` plus `telemetry`, not a package). `koma list` shows each set's members. With no `--features`, `build` uses the default `tone-r3,snap15,recipe-slots`; every build stamps a version string that ends in its build id, whatever the feature list.
+`koma11` is the release. `koma04` is its former name. `koma01`, `koma02`, `koma03` and `koma03lv` are smaller sets the tests use, and `probe` (`colourprobe` plus `telemetry`) is a hardware probe, not a package. `koma list` shows each set's members. With no `--features`, `build` uses the default `tone-r3,snap15,recipe-slots`.
+
+Order matters in a set: `widefs_init` mounts an SDHC card, so it comes before every init that opens a card file (`clockkeep`, `settingsio`, `telemetry`), and `telemetry` is last.
 
 ### Loader image
 
@@ -54,7 +71,7 @@ Features are registered in `features/__init__.py`; `koma list` prints them with 
 ```
 body 0x00   'KMOD' boot header: offsets of records / inits / resident segment / relocations
      0x20   installer (Thumb, transient)
-            records, each with its before-bytes (transient)
+            records: u32 address, u8 kind, u8 length, u16 size, before-bytes, payload (transient)
             init table (transient)
      O_RES  resident segment: manifest ('KOMA', build id, status, version string, feature table),
             then each feature's code, tables and blobs
@@ -63,7 +80,7 @@ body 0x00   'KMOD' boot header: offsets of records / inits / resident segment / 
 
 The installer checks the ABI and image version, verifies every before-byte first (a mismatch writes nothing), allocates the resident block, range-checks the hooks, relocates, runs the inits, then applies all records with IRQs masked and sets manifest status 1. It always returns 0 so the loader frees the transient part. The module body is capped at 64 KiB by the loader.
 
-The build id is the first 8 hex digits of the sha256 of the body with the id fields zeroed. It and the version string (`KOMA V1.0.0 1A2B3C4D G1`: the package release `linker.KOMA_VERSION`, the build id, and the internal minimum Koma firmware generation `linker.MIN_FIRMWARE_GEN`) are in `OUT.json` as `version_string`, `version_short`, `menu_version` (the KOMA menu row, `2.40K1.0`), `photo_tag` (`240K1.0`), `min_firmware_gen` and `build_id`; a feature reads the string through `$koma.version`. See [`docs/versioning.md`](../../docs/versioning.md).
+The build id is the first 8 hex digits of the sha256 of the body with the id fields zeroed. It and the version string (`KOMA V1.1.0 1A2B3C4D G1`: the package release `linker.KOMA_VERSION`, the build id, and the internal minimum Koma firmware generation `linker.MIN_FIRMWARE_GEN`) are in `OUT.json` as `version_string`, `version_short`, `menu_version` (the KOMA menu row, `2.40K1.1`), `photo_tag` (`240K1.1`), `min_firmware_gen` and `build_id`; a feature reads the string through `$koma.version`. See [`docs/versioning.md`](../../docs/versioning.md).
 
 ## Writing a feature
 
@@ -92,4 +109,4 @@ Settings rows use bytes `0x1b8b5..0x1b8cf` of the persisted settings block. A ro
 
 ## Layout
 
-`features/` the features. `vendor/` assembler wrapper, module writer and menu builder code. `data/` tables the features read. `emu/` the emulator pieces `smoke` drives; the image and card files stay in memory, so no `GRMOD.BIN` or image file is written to disk. `tests/` the unit tests, which run the real installer under Unicorn on the 2.40 payload.
+`features/` the features. `vendor/` assembler wrapper, module writer and menu builder code. `data/` tables the features read. `emu/` the emulator pieces `smoke` and the whole-card tests drive; the image and card files stay in memory, so no `GRMOD.BIN` or image file is written to disk. `tests/` the unit tests, which run the real installer under Unicorn on the 2.40 payload.

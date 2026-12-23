@@ -181,8 +181,30 @@ def run(module: bytes, side: dict | None = None, only: list[str] | None = None, 
     # The model only takes a full press after the modelled internal memory is formatted (capture-device notes; same
     # native-menu key sequence as the emu-frontier-2 long-exposure and recipe-slots emulator proofs).
     keys = list(FORMAT_KEYS)
-    if "menu5" in names:          # five tabs: the first RIGHT lands on MOVIE; three more reach SETUP (same rows 1-2)
-        keys[2:2] = [(RIGHT, 3e7)] * 3
+    if "menu5" in names:
+        # Release builds always have three tabs, regardless of saved settings.
+        # Find the original FORMAT INT. MEM. action by its label pointer.
+        # Storage and keys here belong solely to the emulated camera.
+        layout = 2 if "settingsio-menu" in names else 0
+        tabs = 4 if layout == 0 else 2
+        for code, wait in [keys[0]] + [keys[1]] * tabs:
+            s.tap(code)
+            s.run_for(int(wait))
+        table, count = m.u32(0x1C23E0), m.u8(0x1C23EC)
+        if not table or not 1 <= count <= 30:
+            raise RuntimeError(f"Unexpected simulated SETUP table {table:#x}, {count} entries")
+        label = m.u32(0x1C224C + 12)
+        matches = [j + 1 for j in range(count) if m.u32(table + 12 * j) == label]
+        if len(matches) != 1:
+            raise RuntimeError(f"Simulated internal format row missing in layout {layout}, table {table:#x}")
+        target = matches[0]
+        log(f"Simulated SETUP layout {layout}, internal format row {target}/{count}")
+        for j in range(target):
+            s.tap(DOWN)
+            s.run_for(int(4e7 if j + 1 == target else 3e7))
+        if (m.u32(0x1C23E0), m.u8(0x1C23EE), m.u8(0x1C23F0)) != (table, target, 2):
+            raise RuntimeError("Unexpected simulated SETUP cursor before format")
+        keys = keys[4:]
     for code, wait in keys:
         s.tap(code)
         s.run_for(int(wait))
@@ -249,14 +271,21 @@ def run(module: bytes, side: dict | None = None, only: list[str] | None = None, 
         if callable(f.smoke):
             checks.extend(f.smoke(obs))
         ok = all(c[1] for c in checks)
-        results.append(dict(feature=n, ok=ok, checks=[dict(check=c, ok=o, detail=d) for c, o, d in checks]))
+        skipped = sum(c.startswith("SKIP ") for c, _, _ in checks)
+        exercised = callable(f.smoke) or any(h.smoke_reachable for h in f.hooks)
+        results.append(dict(feature=n, ok=ok, coverage="behavior" if exercised else "install only",
+                            skipped_hooks=skipped,
+                            checks=[dict(check=c, ok=o, detail=d) for c, o, d in checks]))
     wall = time.time() - t0
     for r in results:
-        print(f"{'PASS' if r['ok'] else 'FAIL'}  {r['feature']:<14} " +
-              "; ".join(("ok " if c["ok"] else "FAIL ") + c["check"] for c in r["checks"]))
+        print(f"{'PASS' if r['ok'] else 'FAIL'}  {r['feature']:<14} [{r['coverage']}] " +
+              "; ".join(c["check"] if c["check"].startswith("SKIP ") else
+                        ("ok " if c["ok"] else "FAIL ") + c["check"] for c in r["checks"]))
         for c in r["checks"]:
             if not c["ok"] and c["detail"]:
                 print(f"        {c['check']}: {c['detail']}")
+    print(f"Coverage: {sum(r['skipped_hooks'] for r in results)} hooks skipped. Installation only: "
+          + ", ".join(r["feature"] for r in results if r["coverage"] == "install only"))
     print(f"smoke: {'PASS' if all(r['ok'] for r in results) else 'FAIL'}  ({wall:.0f}s wall, vt {m.vt:,}, "
           f"assertions {len(s.asserts)}, stop {m.stop_reason})")
     rep = dict(simulated=True, module_sha256=hashlib.sha256(module).hexdigest(), version=manifest.get("version"),

@@ -1,0 +1,89 @@
+{
+  "schema": "koma-release-v1",
+  "version": "1.1.0",
+  "stock_sha256": "de00e03d563fd1bdd0a2a925761b1a029993425049841119e3e83eef990c783b",
+  "package": {
+    "name": "koma-1.1.0.grmod",
+    "bytes": 64172,
+    "sum": "0x45d39041",
+    "sha256": "575bbe88a5b3952cbf501b3cf0d1cad949c74579f63010b52d1f47db220e8b2c",
+    "delta": {
+      "file": "koma-1.1.0.grmod.delta",
+      "bytes": 55270,
+      "sha256": "d3d52b225d3dcd95d8f11aef690c5d9a30fc8764cc2b49504936726f0bf42806"
+    },
+    "version_string": "KOMA V1.1.0 0C5AC9B1 G1",
+    "build_id": "0C5AC9B1",
+    "menu_version": "2.40K1.1",
+    "photo_tag": "240K1.1",
+    "min_firmware_gen": 1
+  },
+  "install": {
+    "name": "koma-1.1.0-install.grmod",
+    "bytes": 6548,
+    "sum": "0x105365eb",
+    "sha256": "0363645ac40a75cecd8f5735961c4ada09ff7a1585802a164336f76764df23d4",
+    "delta": {
+      "file": "koma-1.1.0-install.grmod.delta",
+      "bytes": 6410,
+      "sha256": "9b5b24976ee1f5058507aa39fa397129df1f02d50320b5566f34d657e8c01ca9"
+    },
+    "report": {
+      "koma": "once",
+      "version": "1",
+      "mode": "install"
+    },
+    "card": {
+      "program": "GRMOD.BIN",
+      "package": "KOMAPKG.BIN",
+      "report": "IROMINST.TXT",
+      "backup": "KOMABAK.BIN"
+    }
+  },
+  "remove": {
+    "name": "koma-1.1.0-remove.grmod",
+    "bytes": 6704,
+    "sum": "0xb333b87e",
+    "sha256": "06d9f25699abbed1404c86c5a89147821c17ead96ae05720e65592f4362475c3",
+    "delta": {
+      "file": "koma-1.1.0-remove.grmod.delta",
+      "bytes": 6566,
+      "sha256": "0e82d275263bbb5bf95c77cb99fe241cd5c08c71dd60410a9ffc2908af47d5de"
+    },
+    "report": {
+      "koma": "remove",
+      "version": "1",
+      "mode": "remove"
+    },
+    "card": {
+      "program": "GRMOD.BIN",
+      "marker": "KOMARM.TXT",
+      "report": "IROMINST.TXT",
+      "backup": "KOMABAK.BIN"
+    }
+  },
+  "firmware": [
+    {
+      "tag": "240K1.0",
+      "sha256": "ab52104c4762ba13ab3081eba51804e480904b2ea9cbd6abe00d421e4c09649e"
+    },
+    {
+      "tag": "240K2",
+      "sha256": "75425a70810f3c7b51554bb2941be30116f3f074e8e30afdbbda778095fa9680"
+    }
+  ],
+  "previous": [
+    {
+      "name": "koma04w",
+      "bytes": 58092,
+      "sum": "0xa4092853",
+      "sha256": "b22de5100314319de2362daf6c90fb532057f80b3ff7f24a6182fe23cf4e7427"
+    },
+    {
+      "name": "koma-1.0.0",
+      "bytes": 61784,
+      "sum": "0xa1b81f2a",
+      "sha256": "dd67a69ec0de60997cc741351261b611a90142e09b9b1815ea3f8a315a0840c6"
+    }
+  ]
+}

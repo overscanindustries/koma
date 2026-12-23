@@ -1,4 +1,4 @@
-"""fx: film GRAIN and VIGNETTE, one software pass over the finished master Y plane (Koma 0.3).
+"""fx: film GRAIN and VIGNETTE, one software pass over the finished master Y plane.
 
 Per-recipe sub-settings (bwrecipes FX table, EDIT RECIPE rows GRAIN 0x1b8cc / VIGNETTE 0x1b8cd, OFF/1/2/3 each).
 bwrecipes publishes the values of the recipe that applies to the next shot in its 'RCP6' store header: +11 GRAIN,
@@ -22,8 +22,8 @@ axis, separable, so no sqrt, no per-pixel distance and no table. k = 0.255 / 0.4
 at 0.76 / 0.57 / 0.44 (-0.4 / -0.8 / -1.2 EV) for 1 / 2 / 3. The row factor is computed once per line; the column
 factor walks a 16-pixel step as an exact integer second-difference recurrence (F += D, D += DD, with the row factor
 folded into F / D / DD at the line start), so per 16 pixels it costs 3 instructions and no memory. One shift-subtract
-division per shot (k * 2^46 / (width^2 + lines^2)); planes with width^2 + lines^2 < 2^22 (smaller than about 1660 x
-1250) get no vignette. Pixels: two SWAR multiplies per word (even / odd bytes in 16-bit lanes), g in Q8 (256 = 1.0:
+division per shot. Small planes normalize squared offsets and the squared diagonal by the same power of two
+to keep the reciprocal in a word. Pixels: two SWAR multiplies per word (even / odd bytes in 16-bit lanes), g in Q8 (256 = 1.0:
 the centre is exactly unchanged).
 
 One fused loop in ARM state (the Thumb hook bx's into it): per 16 pixels 75 instructions with both effects compiled in
@@ -42,7 +42,7 @@ NAME = "fx"
 SUMMARY = "film GRAIN and VIGNETTE on the master Y plane (recipe FX table; store header +11 / +12)"
 OPTIONS = {"grain": "on (default) | off: build without the grain half of the pass (the GRAIN byte is then ignored)",
            "vignette": "on (default) | off: build without the vignette half of the pass"}
-VERSION = "1.0"
+VERSION = "1.1"
 ROWS = []                           # GRAIN / VIGNETTE rows belong to bwrecipes (per recipe)
 
 STB, STMAGIC = 0x1B900, b"RCP6"     # bwrecipes store header (bwrecipes.MAGIC); +11 GRAIN, +12 VIGNETTE
@@ -51,7 +51,7 @@ SITE, TARGET = 0x117382, 0x1173E8
 SDLO, SDHI = 0x08000000, 0x0C000000
 MAGIC = b"KFXSTAT1"
 BLK = 16                            # pixels per column-factor step (four words per loop iteration)
-MINDIAG = 1 << 22                   # width^2 + lines^2 below this: no vignette (keeps k * 2^46 / D in 32 bits)
+MINDIAG = 1 << 22                   # minimum normalized squared diagonal for a 32-bit reciprocal
 _PAD, O_RES, O_BUILD, O_COUNT, O_SEED, O_END, O_MAIN, O_RET = 8, 9, 10, 12, 16, 20, 24, 28
 STATE_LEN = 32
 RES_RAN, RES_OFF, RES_GEOM = 1, 2, 4
@@ -65,17 +65,22 @@ def nblocks(stride, width):
     return width >> 4
 
 
+def vig_shift(width, lines):
+    return max(0, MINDIAG.bit_length() - (width * width + lines * lines).bit_length())
+
+
 def vig_ik(width, lines, level):
     d = width * width + lines * lines
-    return 0 if not level or d < MINDIAG else ((KQ8[level] << 46) // d) & 0xFFFFFFFF
+    return 0 if not level or not d else (KQ8[level] << 46) // (d << vig_shift(width, lines))
 
 
 def vig_tables(width, lines, level, nblk):
     """(g per 16-pixel block for each line, row factors) as the kernel computes them (ik 0 -> all 256)."""
     ik = vig_ik(width, lines, level)
+    shift = vig_shift(width, lines)
 
     def e(u):                       # k (u / diagonal)^2 in Q22 (u = doubled pixel offset)
-        return ((u * u & 0xFFFFFFFF) * ik) >> 32
+        return (((u * u << shift) & 0xFFFFFFFF) * ik) >> 32
     u0 = 16 - width
     e0, e1, e2 = e(u0), e(u0 + 32), e(u0 + 64)
     f0, d0, dd = (1 << 22) - e0, e0 - e1, 2 * e1 - e0 - e2
@@ -248,7 +253,7 @@ ret_pad:                        @ test / smoke return trap: never executed on th
 
 .p2align 2
 .arm
-@ fxmain(r0 = cp). Frame: +0 state, +4 line pointer, +8 stride, +12 lines left, +16 blocks, +20 line index,
+@ fxmain(r0 = cp). Frame: +0 state, +4 line pointer, +8 stride, +12 lines left, +16 blocks, +20 squared-coordinate normalization shift,
 @ +24 GRAIN 3 flag, +28 PRNG (saved for GRAIN 3), +32 ik, +36 dy2, +40 F0, +44 D0, +48 DD, +52 grain shift
 fxmain:
     stmfd sp!, {r4-r11, lr}
@@ -279,6 +284,8 @@ fxmain:
     ldrh r9, [r0, #0x60]
     movs r1, r8, lsr #4         @ whole 16-pixel blocks (every master width is a multiple of 16)
     beq f_out
+    tst r8, #15
+    bne f_out                   @ reject a partial final block rather than process a truncated plane
     cmp r8, r7
     bhi f_out                   @ width > stride
     orr r2, r6, r7
@@ -291,6 +298,8 @@ fxmain:
     bhs f_out                   @ lines 0 or > 4096
     cmp r6, #@SDLO@
     blo f_out
+    cmp r6, #@SDHI@             @ with stride/lines <=4096 the following add cannot wrap
+    bhs f_out
     mla r2, r7, r9, r6
     cmp r2, #@SDHI@
     bhi f_out                   @ plane end beyond SDRAM
@@ -319,13 +328,17 @@ fxmain:
     moveq r1, #1
     str r0, [sp, #52]
     str r1, [sp, #24]
+    mov r11, #0                 @ shift both D and squared coordinates equally
     mov r2, #0                  @ vignette: ik = k * 2^46 / D (0 = flat)
     cmp r5, #0
     beq v_done
     mul r0, r8, r8
     mla r0, r9, r9, r0          @ D = width^2 + lines^2
+v_scale:
     cmp r0, #@MINDIAG@
-    blo v_done
+    movlo r0, r0, lsl #1
+    addlo r11, r11, #1
+    blo v_scale
     cmp r5, #2
     movlo r1, #@KQ1@
     moveq r1, #@KQ2@
@@ -340,17 +353,21 @@ v_div:
     subs r3, r3, #1
     bne v_div
 v_done:
+    str r11, [sp, #20]
     str r2, [sp, #32]
     rsb r0, r9, #1
     str r0, [sp, #36]           @ dy2 of line 0
     rsb r5, r8, #16             @ u0 = doubled offset of block 0's centre; E(u) = (u^2 ik) >> 32 (Q22)
     mul r0, r5, r5
+    mov r0, r0, lsl r11
     umull r1, r3, r2, r0        @ r3 = E(u0)
     add r5, r5, #32
     mul r0, r5, r5
+    mov r0, r0, lsl r11
     umull r1, r4, r2, r0        @ r4 = E(u0 + 32)
     add r5, r5, #32
     mul r0, r5, r5
+    mov r0, r0, lsl r11
     umull r1, r6, r2, r0        @ r6 = E(u0 + 64)
     rsb r0, r3, #0x400000
     str r0, [sp, #40]           @ F0 = 2^22 - E0
@@ -376,6 +393,8 @@ f_line:
     add r0, r0, #2
     str r0, [sp, #36]
     ldr r0, [sp, #32]
+    ldr r2, [sp, #20]
+    mov r1, r1, lsl r2
     umull r2, r3, r0, r1
     rsb r3, r3, #0x400000
     add r3, r3, #0x2000

@@ -22,7 +22,7 @@ _CACHE = {}
 def _unit(features=("bwrecipes", "preview", "ksettings"), opts=None):
     key = (features, tuple(sorted((opts or {}).items())))
     if key not in _CACHE:
-        _CACHE[key] = link([F.make(n, (opts or {}) if n == "ksettings" else {}) for n in features])
+        _CACHE[key] = link([F.make(n, (opts or {}) if n == "ksettings" else F.SET_OPTIONS["koma11"].get(n)) for n in features])
     r = _CACHE[key]
     u = Unit(r.module)
     assert u.install() == 0 and u.callee_saved_ok
@@ -74,7 +74,7 @@ def test_records_and_before_bytes():
         "000cb62c00000017" + "00" * 24 + "000cd39b")
     assert fw.ram(0xCB624, 16) == b"-SDIS\0\0\0-GDIS\0\0\0"
     assert fw.ram(0xCD398, 4) == bytes.fromhex("47704770")          # both handlers: bx lr
-    f = K.make({})
+    f = K.make({"peek": "on"})
     assert {p.addr: p.before for p in f.pointers} == {
         0x1FB6D0: K.SET_NAME_BEFORE, 0x1FB6F0: K.SET_HANDLER_BEFORE, 0x1FB6F4: K.GET_NAME_BEFORE,
         0x1FB714: K.GET_HANDLER_BEFORE, 0x1FB760: K.STA_NAME_BEFORE, 0x1FB780: K.STA_HANDLER_BEFORE,
@@ -99,7 +99,8 @@ def test_install_writes_only_the_records():
     u2 = Unit(link([K.make({"apply": "off"})]).module)
     assert u2.install() == 0
     out = sorted({a & ~3 for a, _ in u2.outside_writes() if not 0x58190 <= a < 0x58198})
-    assert out == [0x1FB6AC, 0x1FB6B0, 0x1FB6BC, 0x1FB6CC, 0x1FB6D0, 0x1FB6E0, 0x1FB6EC, 0x1FB6F0, 0x1FB6F4, 0x1FB704,
+    assert _cmd(u, "-PEEK 1a8000,16\r\n")[0] == K.S501
+    assert out == [0x1FB6D0, 0x1FB6E0, 0x1FB6EC, 0x1FB6F0, 0x1FB6F4, 0x1FB704,
                    0x1FB714, 0x1FB760, 0x1FB780], \
         [hex(a) for a in out]
     assert u.read(_u32(u, 0x1FB6D0), 6) == b"-KSET\0" and u.read(_u32(u, 0x1FB6F4), 6) == b"-KGET\0"
@@ -109,12 +110,16 @@ def test_install_writes_only_the_records():
 
 EDGES = [(0x000, False), (0x8B4, False), (0x8B5, True), (0x8CF, True), (0x8D0, False), (0x8DF, False),
          (0x8E0, False), (0x8FF, False), (0x900, False), (0x90F, False), (0x910, True), (0x9FF, True), (0xA00, True),
-         (0xA13, True), (0xA14, True), (0xA18, True), (0xA27, True), (0xA28, False), (0xFFC, False), (0xFFF, False), (0x1000, False), (9999999, False)]
+         (0xA13, True), (0xA14, True), (0xA18, True), (0xA1B, True), (0xA1C, False), (0xA27, False), (0xA38, False), (0xFFC, False), (0xFFF, False), (0x1000, False), (9999999, False)]
 
 
 def test_window_edges_accept_and_refuse_with_no_other_block_write():
     for features, opts in ((("ksettings",), {"apply": "off"}), (("bwrecipes", "preview", "ksettings"), {})):
         u = _unit(features, opts)
+        _idle(u)
+        if not opts:
+            u.stub(u.res("kf_bwrecipes__on_change"), "on_change")
+            u.stub(u.res("kf_preview__pv_apply"), "preview")
         for off, ok in EDGES:
             reply, n, state, blk = _kset(u, off, 0)
             assert state == 3 and n == len(reply), (off, reply)
@@ -128,9 +133,13 @@ def test_window_edges_accept_and_refuse_with_no_other_block_write():
 
 def test_value_and_option_count_refusal():
     u = _unit()
-    counts = K.row_counts(F.make("bwrecipes").rows)
-    assert counts[0x8C0] == 22 and counts[0x8C2] == 9 and counts[0x8CE] == 2    # Look IA: + STANDARD, ADJ LEVER row
-    cases = [(0x8C0, 21, True), (0x8C0, 22, False), (0x8C2, 8, True), (0x8C2, 9, False), (0x8C2, 255, False),
+    _idle(u)
+    u.stub(K.STOCK_APPLY, "apply")
+    u.stub(u.res("kf_bwrecipes__on_change"), "on_change")
+    u.stub(u.res("kf_preview__pv_apply"), "preview")
+    counts = K.row_counts(F.make("bwrecipes", {"picker": "unified"}).rows)
+    assert counts[0x8C0] == 21 and counts[0x8C2] == 9 and counts[0x8CE] == 2
+    cases = [(0x8C0, 20, True), (0x8C0, 21, False), (0x8C2, 8, True), (0x8C2, 9, False), (0x8C2, 255, False),
              (0x8CE, 1, True), (0x8CE, 2, False),
              (0x910, 255, True), (0x910, 256, False), (0x8B5, 255, True), (0x8CF, 0, True)]
     for off, val, ok in cases:
@@ -151,6 +160,8 @@ def test_syntax_501():
                  "-KSET ,1\r\n", "-KSET 2240,\r\n", "-KGET 2240,-1\r\n", "-KGET a,4\r\n", "-kget 1 2\r\n"):
         reply, n, state, blk = _cmd(u, text)
         assert reply == K.S501 and state == 3 and blk == [], (text, reply)
+    _idle(u)
+    u.stub(K.STOCK_APPLY, "apply")
     reply, *_ = _cmd(u, "-kset 0002240,0000003\r\n")        # lower case verb, leading zeros: echoed as sent
     assert reply == "200 -KSET 0002240=0000003\r\n" and u.u8(BLK + 0x8C0) == 3
 
@@ -205,12 +216,13 @@ def test_apply_calls_reconcile_and_preview_only_while_live_and_for_recipe_bytes(
     u.stub(u.res("kf_bwrecipes__on_change"), "on_change")
     u.stub(u.res("kf_preview__pv_apply"), "pv_apply")
     u.uc.mem_write(K.MONO_FLAG, b"\x01")
+    u.stub(K.STOCK_APPLY, "apply")
     for live, off, called in ((0, 0x8C0, False), (1, 0x8B5, False), (1, 0x8BF, False), (1, 0x8C0, True),
-                              (1, 0x8CD, True), (1, 0x910, True), (1, 0xA13, True)):
+                              (1, 0x8CD, True), (1, 0x91C, True), (1, 0xA13, True)):
         _idle(u, live=live)
         reply, *_ = _kset(u, off, 1)
         names = [c for c in u.calls if c[0] in ("on_change", "pv_apply")]
-        assert reply == f"200 -KSET {off}=1\r\n"
+        assert reply == (f"200 -KSET {off}=1\r\n" if live else K.S451_BUSY)
         assert names == ([("on_change", 1), ("pv_apply", 1)] if called else []), (live, off, names)
     u.uc.mem_write(K.MONI_RUN, b"\x01")
     _kset(u, 0x900, 1)                                    # refused: no apply
@@ -225,6 +237,7 @@ def test_apply_real_reconcile_moves_imgset_and_reapplies():
     u.uc.mem_write(K.MONO_FLAG, b"\x00")
     rid = next(i + 1 for i, r in enumerate(B.RECIPES) if r["type"] == B.TYPE_COLOR)
     pv = u.res("kf_preview__pv")
+    u.stub(K.STOCK_APPLY, "apply")
     n0 = u.u8(pv + P.O_N)
     u.mmio.clear()
     reply, _, state, blk = _kset(u, 0x8C0, rid)
@@ -332,20 +345,20 @@ def test_recipe_base_change_calls_stock_apply_once():
     rid_c2 = [i + 1 for i, r in enumerate(B.RECIPES) if r["type"] & 3 == B.TYPE_COLOR][1]
     rid_b = next(i + 1 for i, r in enumerate(B.RECIPES) if r["type"] == B.TYPE_BW and B.imgset_of(r["params"]) == 3)
     u.uc.mem_write(BLK + 0x30, b"\x01")
-    for rid, base, n in ((rid_c, 1, 0), (rid_c2, 1, 0), (rid_b, 3, 1), (rid_c, 1, 1)):
+    for rid, base, n in ((rid_c, 1, 1), (rid_c2, 1, 1), (rid_b, 3, 1), (rid_c, 1, 1)):
         reply, *_ = _kset(u, 0x8C0, rid)
         assert reply.startswith("200 ") and u.u8(BLK + 0x30) == base
         assert len([c for c in u.calls if c[0] == "apply"]) == n, (rid, u.calls)
-    for kw in (dict(rl1=1), dict(inj=1), dict(cmd=1)):    # not idle (row 0x8c0 is open outside menu / ADJ): byte
-        _idle(u, **kw)                                    # written, 200, no reconcile, no stock apply
+    for kw in (dict(rl1=1), dict(inj=1), dict(cmd=1)):
+        _idle(u, **kw)
         reply, *_ = _kset(u, 0x8C0, rid_b)
-        assert reply == f"200 -KSET 2240={rid_b}\r\n" and u.u8(BLK + 0x8C0) == rid_b, kw
+        assert reply == K.S451_BUSY and u.u8(BLK + 0x8C0) == rid_c, kw
         assert u.u8(BLK + 0x30) == 1 and not [c for c in u.calls if c[0] == "apply"], kw
         u.uc.mem_write(BLK + 0x8C0, bytes([rid_c]))
 
 
 def test_adj_open_record_write_no_live_apply():
-    """v1.2 fix 1: with ADJ open (overlay 6) a recipe-record write lands, replies 200 and runs no apply at all."""
+    """Busy writes must fail before touching records."""
     u = _unit()
     for n in ("on_change", "pv_apply"):
         u.stub(u.res(f"kf_{'bwrecipes' if n == 'on_change' else 'preview'}__{n}"), n)
@@ -354,8 +367,7 @@ def test_adj_open_record_write_no_live_apply():
         _idle(u, overlay=overlay)
         for off in (0x910, 0xA00):
             reply, _, state, blk = _kset(u, off, 7)
-            assert reply == f"200 -KSET {off}=7\r\n" and state == 3 and blk == [BLK + off], (overlay, off)
-            assert u.u8(BLK + off) == 7
+            assert reply == K.S451_BUSY and state == 3 and blk == [], (overlay, off)
             assert not [c for c in u.calls if c[0] in ("on_change", "pv_apply", "apply")], (overlay, off, u.calls)
     _idle(u)                                                # idle again: the apply runs
     _kset(u, 0x910, 8)
@@ -364,17 +376,18 @@ def test_adj_open_record_write_no_live_apply():
 
 def test_koma_rows_busy_while_menu_or_adj_open():
     """v1.2 fix 3: rows 0x8b5..0x8cf -> 451 busy with overlay 5 / 6 (the close commit would revert them); records and
-    the FX table stay writable; the option count is still checked first."""
+    the FX table also refuse edits; the option count is still checked first."""
     u = _unit()
     u.stub(u.res("kf_bwrecipes__on_change"), "on_change")
     u.stub(u.res("kf_preview__pv_apply"), "pv_apply")
+    u.stub(K.STOCK_APPLY, "apply")
     counts = {0x8C0: 21}
     for overlay in (0, 5, 6, 7):
         _idle(u, overlay=overlay)
         for off in (0x8B5, 0x8C0, 0x8CF):
             u.uc.mem_write(BLK + off, b"\x00")
             reply, _, _, blk = _kset(u, off, 2)
-            busy = overlay in (5, 6)
+            busy = overlay in (5, 6) or (overlay != 0 and off >= 0x8C0)
             assert reply == K.model(off, 2, counts, overlay=overlay), (overlay, off, reply)
             if busy:
                 assert reply == K.S451_BUSY and blk == [] and u.u8(BLK + off) == 0, (overlay, off)
@@ -383,8 +396,11 @@ def test_koma_rows_busy_while_menu_or_adj_open():
                 assert reply == f"200 -KSET {off}=2\r\n" and u.u8(BLK + off) == 2, (overlay, off)
         for off in (0x910, 0x9FF, 0xA00, 0xA13):
             reply, _, _, blk = _kset(u, off, 2)
-            assert reply == f"200 -KSET {off}=2\r\n" and blk == [BLK + off], (overlay, off)
-        reply, *_ = _kset(u, 0x8C0, 22)
+            if overlay:
+                assert reply == K.S451_BUSY and not blk
+            else:
+                assert reply == f"200 -KSET {off}=2\r\n" and blk == [BLK + off], (overlay, off)
+        reply, *_ = _kset(u, 0x8C0, 21)
         assert reply == K.S451_VALUE                          # value before busy
 
 
@@ -475,6 +491,7 @@ def test_ksta_decode_layout1_still_decodes():
 # ---------------------------------------------------------------- v1.4: -PEEK read-only RAM peek
 def test_kpeek_reads_ram_and_refuses_the_rest():
     u = _unit(("ksettings",), {"apply": "off"})
+    u = _unit(("ksettings",), {"apply": "off", "peek": "on"})
     pat = bytes(range(256))
     for addr in (0x1A8000, 0x1A8A00, 0x3E4F00):         # first and last 256 B of [0x1a8000, 0x3e5000)
         u.uc.mem_write(addr, pat)
@@ -499,3 +516,28 @@ def test_kpeek_reads_ram_and_refuses_the_rest():
         assert reply is not None and reply.startswith("501"), (arg, reply)
     reply, *_ = _cmd(u, "-PEEK 1a8000,16\r\n")
     assert reply == K.S150
+
+
+def test_active_record_and_invalid_variant_writes_fail_before_mutation():
+    u = _unit()
+    u.stub(K.STOCK_APPLY, "apply")
+    _idle(u)
+    for rid, invalid in ((1, 0x8c6), (11, 0x8c7)):
+        assert _kset(u, 0x8c0, rid)[0].startswith("200 ")
+        for off in (invalid, 0x910 + 12*(rid-1), 0xa00 + rid-1):
+            reply, _, _, writes = _kset(u, off, 6)
+            assert reply == K.S451_VALUE and writes == []
+    _idle(u, cmd=1)
+    for off, value in ((0x8c0, 12), (0x8c2, 0), (0x8ca, 1)):
+        reply, _, _, writes = _kset(u, off, value)
+        assert reply == K.S451_BUSY and not writes
+
+
+def test_inactive_usb_fx_after_reselect():
+    u = _unit()
+    u.stub(K.STOCK_APPLY, "apply")
+    _idle(u)
+    for off, val in ((0x8C0, 1), (0x8C0, 0), (0xA00, 0x5E), (0x8C0, 1)):
+        assert _kset(u, off, val)[0].startswith("200 ")
+    assert u.u8(BLK + 0xA00) == 0x5E
+    assert u.read(BLK + 0x8CC, 2) == bytes([2, 3])

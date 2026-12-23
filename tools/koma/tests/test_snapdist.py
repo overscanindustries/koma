@@ -8,7 +8,7 @@ from _util import fw
 from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_SP
 
 from koma.features import fullpress, snapdist
-from koma.linker import LinkError, link
+from koma.linker import LinkError, ROW_LABEL_MAX, link
 from koma.unitemu import STACK, Unit
 
 CAL = 0x08010000
@@ -155,6 +155,6 @@ def test_conflicts_with_snap15():
 def test_rows():
     for mod in (snapdist, fullpress):
         for r in mod.ROWS:
-            assert len(r["label"]) <= 14 and all(len(o) <= 9 for o in r["options"])
+            assert len(r["label"]) <= ROW_LABEL_MAX and all(len(o) <= 9 for o in r["options"])
     assert snapdist.ROWS[0]["byte"] == 0x1B8B5 and snapdist.ROWS[0]["default"] == 3
     assert fullpress.ROWS[0]["byte"] == 0x1B8B6 and fullpress.ROWS[0]["default"] == 0

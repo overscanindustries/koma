@@ -252,6 +252,7 @@ load:
     push {{r4, r5, lr}}
     ldr r0, =path
     movs r1, #0                 @ read (flag bit 9 would create)
+    mvns r4, r1                 @ OPEN returns the caller's r4 on a path error (no card mounted)
     ldr r3, =0x{OPEN | 1:x}
     bl call_r3
     movs r4, r0

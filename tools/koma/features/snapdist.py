@@ -26,7 +26,7 @@ SUMMARY = "SNAP focus distance 1/1.5/2/2.5/5 m/inf from settings byte 0x1b8b5 (3
 OPTIONS = {}
 BYTE = 0x1B8B5
 DEFAULT = 3
-ROWS = [dict(id="snapdist", label="SNAP DIST", options=["1M", "1.5M", "2M", "2.5M", "5M", "∞"],
+ROWS = [dict(id="snapdist", label="SNAP FOCUS DIST.", options=["1M", "1.5M", "2M", "2.5M", "5M", "∞"],
              byte=BYTE, default=DEFAULT, group="focus")]
 MUL_Q16 = [163840, 109227, 81920, 65536, 32768, 0]     # 2.5/d in Q16 for 1, 1.5, 2, 2.5, 5 m (inf handled apart)
 
@@ -49,13 +49,21 @@ snapval:
     subs r0, r0, r1             @ span = snap - inf
     ble 7f                      @ implausible calibration: keep stock
     lsrs r3, r0, #12
-    bne 7f                      @ span >= 4096 would overflow the Q16 product: keep stock
+    bne 7f                      @ implausible span >= 4096: keep stock
     lsls r2, r2, #2
     adr r3, mul
     ldr r2, [r3, r2]
     muls r0, r2, r0
     lsrs r0, r0, #16
 7:  adds r0, r0, r1
+    lsrs r2, r0, #16
+    beq 9f
+    @ A corrupt pair can have a small span but a near-65535 infinity word.
+    @ Keep the lens argument and the halfword saved by both callers identical.
+    ldr r3, =0x175378
+    ldr r3, [r3]
+    ldr r1, =0x892
+    ldrh r0, [r3, r1]
     bx lr
 8:  ldrh r0, [r3, #2]
 9:  bx lr

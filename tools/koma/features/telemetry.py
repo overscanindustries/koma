@@ -33,7 +33,7 @@ from ..feature import Check, Feature
 
 NAME = "telemetry"
 SUMMARY = "boot telemetry log /ATA1/KOMALOG.TXT (CPSR, CP15, ticks, pool headroom, SMC check)"
-OPTIONS = {"cp15": "on (default) | off: skip the CP15 reads. A core without CP15 would hang at stage 3",
+OPTIONS = {"cp15": "off (default) | on (emulator only). A core without CP15 would hang at stage 3",
            "clock": "off (default) | on: add a CLOCK line = word 0x1b8e0, clockkeep's boot result (clockkeep.describe)"}
 
 LOG_PATH = "/ATA1/KOMALOG.TXT"
@@ -424,8 +424,8 @@ text:
 
 
 def _cp15(opts) -> bool:
-    # NOTE: MRC p15 hangs the real GR DIGITAL core (verified on a camera). Camera builds MUST pass telemetry.cp15=off.
-    v = str(opts.get("cp15", "on")).lower()
+    # MRC p15 hangs the real GR DIGITAL core. Only explicit emulator experiments may opt in.
+    v = str(opts.get("cp15", "off")).lower()
     if v in ("on", "1", "yes", "true"):
         return True
     if v in ("off", "0", "no", "false"):
@@ -537,7 +537,7 @@ def smoke_checks(obs):
         return [("telemetry log written to the card", False, f"{LOG_PATH} not on the emulated card")]
     p = parse(data)
     fl = p["fields"]
-    cp15 = obs.feature_options.get(NAME, {}).get("cp15", "on")
+    cp15 = obs.feature_options.get(NAME, {}).get("cp15", "off")
     want_cp = CP15_READ if cp15 == "on" else CP15_SKIPPED_OPTION
     out = [("log complete + fixed length", p["header_ok"] and p["trailer_ok"] and p["fixed_length"], f"{p['bytes']} B")]
     out.append(("log reached stage 3", fl.get("STAGE") == 3, f"STAGE={fl.get('STAGE')}"))

@@ -374,3 +374,16 @@ def test_cost_per_frame():
     _, _, out["edge_step8"] = r.call()
     print("peaking cost", out)
     assert out["edge_steady"] < 150_000 and out["flat"] < 150_000 and out["dense_steady"] < 200_000
+
+
+def test_invalid_display_pointer_erases_then_stays_idle():
+    r = Rig()
+    stock = r.plane()
+    r.call()
+    assert r.plane() != stock
+    for bad in (0xffffffff, 1, 0x08000000 - 1, 0x0c000000 - 672 * 244 + 1):
+        r.u.uc.mem_write(P.LIVEPTR + 4, struct.pack(">I", bad))
+        r.call()
+        assert r.plane() == stock and r.bm() == bytes(1200)
+        _, flushes, cost = r.call()
+        assert not flushes and cost < 100

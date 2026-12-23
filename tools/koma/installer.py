@@ -60,9 +60,9 @@ k_v:
     ldr r5, [r4, #0]
     cmp r5, #0
     beq k_v_done
-    ldrh r6, [r4, #6]
+    ldrb r6, [r4, #5]
     movs r7, r4
-    adds r7, #12                @ before bytes
+    adds r7, #8                 @ before bytes
     movs r2, #0
 k_vc:
     cmp r2, r6
@@ -74,7 +74,7 @@ k_vc:
     adds r2, #1
     b k_vc
 k_vn:
-    ldr r0, [r4, #8]
+    ldrh r0, [r4, #6]
     adds r4, r4, r0
     b k_v
 k_v_done:
@@ -122,7 +122,7 @@ k_r:
     ldr r5, [r4, #0]
     cmp r5, #0
     beq k_ranged
-    ldrh r0, [r4, #4]
+    ldrb r0, [r4, #4]
     cmp r0, #2
     beq k_rbl
     cmp r0, #4
@@ -138,7 +138,7 @@ k_rbl:
     adds r0, r7, r1
     lsrs r0, r0, #23
     bne k_f1
-    ldrh r0, [r4, #4]
+    ldrb r0, [r4, #4]
     cmp r0, #4
     bne k_rn
     asrs r0, r7, #1             @ BLHI: the new suffix F800 | disp[11:1] must equal the halfword in RAM
@@ -150,7 +150,7 @@ k_rbl:
     cmp r0, r1
     bne k_f1
 k_rn:
-    ldr r0, [r4, #8]
+    ldrh r0, [r4, #6]
     adds r4, r4, r0
     b k_r
 k_ranged:
@@ -308,9 +308,9 @@ k_a:
     bl k_ess
     beq k_a_done                @ ESSENTIALS: the gated features' records are not applied
 k_a_go:
-    ldrh r6, [r4, #6]
+    ldrb r6, [r4, #5]
     bl k_payload
-    ldrh r0, [r4, #4]
+    ldrb r0, [r4, #4]
     cmp r0, #1
     beq k_data
     cmp r0, #2
@@ -345,7 +345,7 @@ k_bl:
     ldr r2, =0xf800
     orrs r3, r2                 @ BL low half
     strh r0, [r5, #0]
-    ldrh r2, [r4, #4]
+    ldrb r2, [r4, #4]
     cmp r2, #4
     beq k_an                    @ BLHI: prefix only (suffix unchanged, pass 4)
     strh r3, [r5, #2]
@@ -356,7 +356,7 @@ k_ptr:
     adds r0, r0, r2
     str r0, [r5, #0]
 k_an:
-    ldr r0, [r4, #8]
+    ldrh r0, [r4, #6]
     adds r4, r4, r0
     b k_a
 k_a_done:
@@ -387,11 +387,11 @@ k_ret0:
     bx r3
 @ r1 = payload address of the record at r4 (leaf; touches r1 only)
 k_payload:
-    ldrh r1, [r4, #6]
+    ldrb r1, [r4, #5]
     adds r1, #3
     lsrs r1, r1, #2
     lsls r1, r1, #2
-    adds r1, #12
+    adds r1, #8
     adds r1, r4, r1
     bx lr
 @ Z set when KOMA FEATURES = ESSENTIALS is latched in the resident block (leaf; touches r0, r2)

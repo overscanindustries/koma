@@ -8,7 +8,7 @@ Covered: install (1 KiB table block allocated); for every COLOR x RANGE the Thum
 reference and the plane equals the reference pass; which patches survive (NARROW: exactly the chosen hue; WIDE: the
 neighbour inside the soft edge is halved); OFF / out-of-range COLOR / out-of-range RANGE / B&W develop / bad geometry
 leave the plane untouched and still call the original once with cp; crcb order; r4-r7 kept; table rebuilt only when
-the key changes; COLOR / RANGE only from an 'RCP5' recipe store header (Koma 0.2: published by the SELECT recipe).
+the key changes; COLOR / RANGE only from an 'RCP5' recipe store header (published by the SELECT recipe).
 """
 from __future__ import annotations
 
@@ -141,6 +141,25 @@ def test_table_rebuilt_only_on_key_change():
     after, st = shot(u, 1, 1, plane=plane)
     assert u.read(lut, S.LUTN) == S.reference_lut(1) and st[S.O_KEY] == 1
     assert st[S.O_RUNS] == 3
+
+
+def test_partial_word_width_skips_entire_plane():
+    u = unit()
+    plane, _ = S.synthetic_plane(STRIDE, WIDTH, LINES)
+    for width in (0, WIDTH + 1, WIDTH + 2, WIDTH + 3, STRIDE + 1, STRIDE + 2, STRIDE + 3):
+        after, st = shot(u, 1, 0, plane=plane, geom=(UV, STRIDE, width, LINES))
+        assert after == plane and st[S.O_RES] == S.RES_GEOM, width
+        assert st[S.O_RUNS] == 0 and st[S.O_KEY] == 0xff
+
+
+def test_runs_saturates_without_disabling_the_pass():
+    u = unit()
+    plane, _ = S.synthetic_plane(STRIDE, WIDTH, LINES)
+    u.uc.mem_write(u.state + S.O_RUNS, bytes([254]))
+    for _ in range(3):
+        after, st = shot(u, 1, 0, plane=plane)
+        assert after != plane and st[S.O_RES] == S.RES_RAN
+        assert st[S.O_RUNS] == 255
 
 
 def test_crcb_order():

@@ -60,8 +60,8 @@ CAMSTATE_W = 0x1A918C
 SEG_LEN = 56                                # seg 24 + smin 16 + slow 16
 EARLY_OK = ("0x52918 is in phase-A line 0x52900 (the startup polls from 0x8a3ec run it before the loader). Waived: "
             "one 4-byte bl written with IRQs masked; a task suspended inside the call returns to 0x5291c untouched; "
-            "stores to executed code are fetched fresh on hardware (KOMALOG-v04-boot SMC1 5A / SMC2 A5, "
-            "analysis/koma-0.1/adj-hang.md). Every per-poll site of 0x5290c is in phase A")
+            "stores to executed code are fetched fresh on hardware (KOMALOG-v04-boot SMC1 5A / SMC2 A5). "
+            "Every per-poll site of 0x5290c is in phase A")
 
 
 def _int_opt(opts, key, default, lo, hi):

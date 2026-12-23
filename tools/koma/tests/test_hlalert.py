@@ -17,7 +17,7 @@ from koma.unitemu import ALLOC, RES_POOL, Unit
 
 HEAP = 0x3E0000
 LIVE = 0x8470000
-PB = 0x600000
+PB = 0x851BE00  # second playback buffer (stock table 0x2017fc)
 ROW = 0xB4
 PREFIX = "kf_hlalert__"
 
@@ -100,7 +100,7 @@ class Rig:
         self.res = link([H.make(opts or {})])
         self.u = u = U(self.res.module, heap_fail=heap_fail)
         self.r0 = u.install()
-        u.uc.mem_map(0x8400000, 0x100000)
+        u.uc.mem_map(0x8400000, 0x200000)
         self.flushes = []
         u.stub(0x6BBFC, "flush")
         u.stub(0x6A564, "osd_enable")
@@ -108,10 +108,13 @@ class Rig:
         uc = u.uc
         self.live = live_scene()
         uc.mem_write(LIVE, self.live.tobytes())
+        uc.mem_write(H.MONRUN, b"\x01")
+        uc.mem_write(H.DSLOT, bytes(4))
         uc.mem_write(H.LIVEPTR, struct.pack(">I", LIVE))
         self.play = play_scene()
         uc.mem_write(PB, self.play.tobytes())
-        uc.mem_write(H.PBTAB, struct.pack(">III", PB, 0x6E0000, 0))
+        assert fw.ram(H.PBTAB, 8) == struct.pack(">II", LIVE, PB)
+        uc.mem_write(H.PBTAB, struct.pack(">III", LIVE, PB, 1))
         uc.mem_write(H.ZOOM + 5, b"\x00")
         uc.mem_write(0x1BEFE3, b"\x01")
         uc.mem_write(H.SETB, bytes([setting]))
@@ -175,7 +178,7 @@ def test_install_heap_and_tables():
 def test_footprint_and_fits_with_default_build():
     res = link([H.make({})])
     assert res.symbols["K_RES_LEN"] < 1100          # resident: code + state, no shipped map
-    assert len(res.module) < 2240          # 2200 before the installer grew 28 B (BLHI prefix-only records)
+    assert len(res.module) <= 2304         # includes display-slot + monitor guards and both stock checks
     full = link([F.make(n) for n in F.DEFAULT] + [H.make({})])
     assert len(full.module) - 0x14 <= fw.MAXLEN
 
@@ -239,6 +242,30 @@ def test_live_view_path_any_disp():
     assert r0 == 5 and not fl                                  # DISP 5 belongs to the histogram path
 
 
+def test_monitor_and_histogram_use_displayed_slot():
+    for hist in (False, True):
+        for slot, running, bright in ((1, 1, 1), (2, 1, 2), (1, 1, 0), (3, 1, 0), (0, 0, 0)):
+            r = Rig()
+            r.disp(5 if hist else 0)
+            uc = r.u.uc
+            uc.mem_write(H.MONRUN, bytes([running]))
+            uc.mem_write(H.DSLOT, struct.pack(">I", slot))
+            for i in range(3):
+                addr = LIVE + i * 0x30000
+                uc.mem_write(H.LIVEPTR + 4 * i, struct.pack(">I", addr))
+                uc.mem_write(addr, bytes([255 if i == bright else 0]) * (672 * 244))
+            if hist:
+                ref = Rig(setting=0)
+                ref.hist()
+                stock = ref.plane()
+                r.hist()
+            else:
+                stock = r.plane()
+                r.mon()
+                r.mon()
+            assert (r.plane() != stock) == bool(running and slot == bright), (hist, slot, running, bright)
+
+
 def test_live_view_zoom_or_no_frame_is_off():
     r = Rig()
     r.disp(1)
@@ -284,3 +311,28 @@ def test_heap_alloc_failure_leaves_hooks_inert():
     r.mon()
     r.mon()
     assert r.plane() == ref.plane()
+
+
+def test_out_of_range_y_planes_skip_and_erase_existing_marks():
+    for playback, frame_size in ((False, 672 * 244), (True, 704 * 480)):
+        r = Rig()
+        if playback:
+            r.state(0)
+            ptr = H.PBTAB + 4
+            refresh = r.play_call
+            plane = 2
+        else:
+            r.disp(0)
+            ptr = H.LIVEPTR
+            plane = 1
+
+            def refresh():
+                return r.mon()[1] + r.mon()[1]
+
+        before = r.plane(plane)
+        refresh()
+        assert r.plane(plane) != before
+        for bad in (0xffffffff, 1, 0x08000000 - 1, 0x0c000000 - frame_size + 1):
+            r.u.uc.mem_write(ptr, struct.pack(">I", bad))
+            refresh()
+            assert not refresh() and r.plane(plane) == before

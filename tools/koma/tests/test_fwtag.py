@@ -36,8 +36,8 @@ def test_stock_slot_bytes_are_the_firmware_format():
 @pytest.mark.parametrize("name", sorted(SLOTS))
 def test_known_slots_get_the_package_tag(name):
     u = run(SLOTS[name])
-    assert photo_tag() == "240K1.0"
-    assert u.read(T.SLOT, T.SLOT_LEN) == b"240K1.0\0\0"
+    assert photo_tag() == "240K1.1"
+    assert u.read(T.SLOT, T.SLOT_LEN) == b"240K1.1\0\0"
     assert u.read(T.RESULT, 2) == b"T\x01"
     for a, n in u.outside_writes():
         assert T.SLOT <= a < T.SLOT + T.SLOT_LEN or T.RESULT <= a < T.RESULT + 2 or \

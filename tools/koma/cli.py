@@ -8,9 +8,13 @@
   koma make-loader STOCK_QRFLECT3|gr-240.exe|ZIP -o OUT.bin
   koma make-firmware STOCK_QRFLECT3|gr-240.exe|ZIP -o koma-firmware-1.0.bin   (the Koma 1.0 firmware, tag 240K1.0)
   koma make-package STOCK_QRFLECT3|gr-240.exe|ZIP -o GRMOD.BIN     (the release package, from its .grmod.delta)
+  koma make-release -o dist-release           (build the release from source: package, installer, remover, manifest)
+  koma make-once --package OUT.grmod -o ONCE.grmod      (card program: install OUT in the camera, once)
+  koma make-remove --package OUT.grmod -o REMOVE.grmod  (card program: remove Koma from the camera, once)
+  koma make-installer -o IROMINST.grmod                 (card program: install any package, remove, or list)
   koma package-delta STOCK_QRFLECT3|gr-240.exe|ZIP OUT.grmod -o OUT.grmod.delta
 
-Every command except make-loader, make-firmware, make-package and package-delta reads your own stock 2.40 firmware:
+Every command except make-loader, make-firmware, make-package, package-delta and make-installer reads your own stock 2.40 firmware:
 --firmware PATH (before or after the command) or KOMA_FIRMWARE=PATH. PATH: qrflect3, gr-240.exe, a zip holding
 qrflect3, or the bare 2.40 payload (not for smoke).
 """
@@ -24,12 +28,12 @@ from pathlib import Path
 
 from . import features as F
 from . import firmware as fw
-from .linker import LinkError, link
+from .linker import KOMA_VERSION, LinkError, link
 
 
 def _features(spec: str, opts: list[str]):
     names = [n.strip() for n in spec.split(",") if n.strip()]
-    for set_name, members in F.SETS.items():   # named sets (drop1..drop3, koma01); tolerate unregistered sets
+    for set_name, members in F.SETS.items():   # named sets
         if set_name not in names:
             continue
         i = names.index(set_name)
@@ -39,6 +43,9 @@ def _features(spec: str, opts: list[str]):
             print(f"note: {set_name} features not registered yet, left out: {', '.join(missing)}", file=sys.stderr)
         names[i:i + 1] = [n for n in have if n not in names]
     per = {}
+    for name in spec.split(","):
+        for feat, defaults in F.SET_OPTIONS.get(name.strip(), {}).items():
+            per.setdefault(feat, {}).update(defaults)
     for o in opts or []:
         key, _, val = o.partition("=")
         feat, _, name = key.partition(".")
@@ -89,6 +96,10 @@ def _set_resident(spec: str):
 
 def cmd_build(a):
     feats = _features(a.features, a.opt)
+    if any(f.name == "telemetry" and f.options.get("cp15") == "on" for f in feats):
+        if not a.emulator_only:
+            raise SystemExit("CP15 reads hang the camera. Only --emulator-only permits telemetry.cp15=on")
+        print("EMULATOR ONLY: CP15 reads hang the camera", file=sys.stderr)
     resident = a.resident or _set_resident(a.features) or "pool"
     try:
         r = link(feats, publish=not a.no_publish, resident=resident)
@@ -144,6 +155,32 @@ def cmd_smoke(a):
     return 0 if all(r["ok"] for r in rep["results"]) else 1
 
 
+def cmd_make_installer(a):
+    from .irom import build
+    out = Path(a.output)
+    if out.name.upper() in {"QUICKVER.UP", "QRFLECT3", "QRFLECT7", "KOMAPKG.BIN", "KOMABAK.BIN"}:
+        raise SystemExit("choose a separate card installer output path")
+    module = build()
+    out.write_bytes(module)
+    print(f"{out}  {len(module)} B  sha256 {hashlib.sha256(module).hexdigest()}  IROMINST v4")
+    return 0
+
+
+def cmd_make_one_shot(a):
+    from . import irom
+    module = getattr(irom, a.program)(Path(a.package).read_bytes())
+    Path(a.output).write_bytes(module)
+    print(f"{a.output}  {len(module)} B  sha256 {hashlib.sha256(module).hexdigest()}")
+    return 0
+
+
+def cmd_make_release(a):
+    from .release import make
+    for name, sha in make(Path(a.output), Path(a.modules) if a.modules else None):
+        print(f"{sha}  {name}")
+    return 0
+
+
 def cmd_make_loader(a):
     from .loader import NEXT, LoaderError, make
     image = getattr(a, "image", "flash1")
@@ -157,7 +194,7 @@ def cmd_make_loader(a):
     return 0
 
 
-PACKAGE_DELTA = Path(__file__).resolve().parents[2] / "dist-release" / "koma-1.0.0.grmod.delta"
+PACKAGE_DELTA = Path(__file__).resolve().parents[2] / "dist-release" / f"koma-{KOMA_VERSION}.grmod.delta"
 
 
 def cmd_make_package(a):
@@ -213,6 +250,7 @@ def main(argv=None):
     b.add_argument("--features", default=",".join(F.DEFAULT), help="comma list (default: %(default)s)")
     b.add_argument("--opt", action="append", help="FEATURE.OPTION=VALUE (repeatable)")
     b.add_argument("-o", "--output", required=True)
+    b.add_argument("--emulator-only", action="store_true", help="allow diagnostic CP15 reads that hang the camera")
     b.add_argument("--no-publish", action="store_true", help="do not publish the manifest pointer at 0x58190")
     b.add_argument("--source", help="also write the generated assembly here")
     b.add_argument("--resident", metavar="pool|static[:ADDR]",
@@ -234,6 +272,20 @@ def main(argv=None):
     s.add_argument("--feature", action="append", help="only report this feature (repeatable)")
     s.add_argument("--json")
     s.set_defaults(fn=cmd_smoke)
+    inst = sub.add_parser("make-installer", help="build the card-side /IROM package installer")
+    inst.add_argument("-o", "--output", required=True)
+    inst.set_defaults(fn=cmd_make_installer)
+    for name, program, text in (("make-once", "build_once", "install this package in the camera's internal storage"),
+                                ("make-remove", "build_remove", "remove Koma from the camera's internal storage")):
+        one = sub.add_parser(name, help=f"build the card program that runs once to {text}", parents=[fwopt])
+        one.add_argument("--package", required=True, help="the release package (.grmod) the program is built for")
+        one.add_argument("-o", "--output", required=True)
+        one.set_defaults(fn=cmd_make_one_shot, program=program)
+    rel = sub.add_parser("make-release", help="build the release set from source and write its deltas and manifest",
+                         parents=[fwopt])
+    rel.add_argument("-o", "--output", required=True, metavar="DIR", help="where the deltas, manifest and SHA256SUMS go")
+    rel.add_argument("--modules", metavar="DIR", help="also write the built .grmod files here (they hold Ricoh's bytes)")
+    rel.set_defaults(fn=cmd_make_release)
     m = sub.add_parser("make-loader", help="build the flash-1 loader image from your own stock 2.40 update file")
     m.add_argument("stock", help="stock 2.40 qrflect3, Ricoh's gr-240.exe, or a zip containing qrflect3")
     m.add_argument("-o", "--output", required=True)

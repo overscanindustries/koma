@@ -25,7 +25,7 @@ from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R4, UC_AR
 
 from . import firmware as fw
 from .asm import bl_target, disasm
-from .inspector import build_id_ok, parse, verify_against_image
+from .inspector import build_id_ok, has_cp15_probe, parse, verify_against_image
 from .linker import BL_KINDS, CANARY_LEN, CANARY_MAGIC, STATIC_SPAN, thumb_bl, veneer_target
 from .unitemu import RES_POOL, STACK, Unit
 
@@ -39,10 +39,21 @@ class Report:
         return ok
 
 
+def is_leaf(code: bytes, at: int) -> bool:
+    """The routine reaches its first `bx` without a call, so the caller's lr is intact there."""
+    for ins in disasm(code[:128], at):
+        if ins.mnemonic in ("bl", "blx") or "lr" in ins.op_str and ins.mnemonic != "bx":
+            return False
+        if ins.mnemonic == "bx":
+            return True
+    return False
+
+
 def _static(p, rep, side):
     body = p["body"]
     h = p["header"]
     rep.check("container valid + Koma header", True, f"{p['container']['bytes']} B")
+    rep.check("camera: no CP15 telemetry probe", not has_cp15_probe(body), "rebuild with telemetry.cp15=off")
     rep.check("body within loader limit", len(body) <= fw.MAXLEN, f"{len(body)} <= {fw.MAXLEN}")
     rep.check("build id matches body", build_id_ok(p), p["manifest"] and p["manifest"]["build_id"])
     probs = verify_against_image(p)
@@ -91,9 +102,9 @@ def _static(p, rep, side):
             targets.append((f"{f['name']}.{hk['handler']}", int(hk["handler_offset"], 16)))
     for what, off in targets:
         first = disasm(body[o_res + off:o_res + off + 2], off)
-        if not first or first[0].mnemonic != "push" or "lr" not in first[0].op_str:
+        if not first or not (first[0].mnemonic == "push" and "lr" in first[0].op_str or is_leaf(body[o_res + off:], off)):
             tbad.append(f"{what} -> +{off:#x}: {first[0].mnemonic + ' ' + first[0].op_str if first else 'undecodable'}")
-    rep.check(f"{len(targets)} handler/init entry point(s) start with push {{..., lr}}", not tbad, "; ".join(tbad))
+    rep.check(f"{len(targets)} handler/init entry point(s) save lr or are leaves", not tbad, "; ".join(tbad))
     for r in p["records"]:
         if r["kind"] in BL_KINDS and r["addr"] % 2 or r["kind"] == "ptr" and r["addr"] % 4:
             rep.check(f"record {r['addr']:#x} aligned", False)

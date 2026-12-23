@@ -218,23 +218,15 @@ def test_mode2_page_b_and_unknown_base():
     assert u.read(USB + 24, L.OSD_BYTES) == page_a
 
 
-def test_mode2_payload_decodes_with_grdui_render_page():
-    """The host decoder: tools/grdui/display.py render_page over the payload bytes (base 0, stride 180)."""
-    import importlib.util
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[3]
-    spec = importlib.util.spec_from_file_location("grdui_display_unit", root / "tools/grdui/display.py")
-    D = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(D)
+def test_mode2_payload_is_the_page_then_the_palette():
+    """What a host decoder relies on: the 180 x 240 4-bpp page as drawn, then the palette words."""
     u, h = _osd_unit()
     page_a, _, pal = _osd_fill(u, 0x08422800)
     _call(u, h, 2, 3, running=0)
     body = u.read(USB + 24, L.OSD_LEN)
-    raw = list(struct.unpack(">16I", body[L.OSD_BYTES:])) + [None] * 48
-    raw[0] = None
-    img = D.render_page(lambda a, n: body[a:a + n], 0, L.OSD_STRIDE, L.OSD_W, L.OSD_H, raw)
-    ref = D.render_page(lambda a, n: page_a[a:a + n], 0, L.OSD_STRIDE, L.OSD_W, L.OSD_H, [None] + pal[1:])
-    assert img.size == (360, 240) and img.tobytes() == ref.tobytes()
+    assert L.OSD_BYTES == L.OSD_STRIDE * L.OSD_H and L.OSD_W == 2 * L.OSD_STRIDE == 360
+    assert body[:L.OSD_BYTES] == page_a
+    assert list(struct.unpack(">15I", body[L.OSD_BYTES + 4:])) == list(pal[1:16])
 
 
 def test_torn_flag_when_vd_count_advances_two_across_the_resize():

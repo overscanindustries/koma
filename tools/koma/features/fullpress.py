@@ -20,7 +20,7 @@ NAME = "fullpress"
 SUMMARY = "Full press snap: quick full press in AF uses the SNAP distance, no AF scan (byte 0x1b8b6)"
 OPTIONS = {}
 BYTE = 0x1B8B6
-ROWS = [dict(id="fullsnap", label="FULL SNAP", options=["OFF", "ON"], byte=BYTE, default=0, group="focus")]
+ROWS = [dict(id="fullsnap", label="FULL PRESS SNAP", options=["OFF", "ON"], byte=BYTE, default=0, group="focus")]
 
 SRC = f"""
 @ r0 = stock type -> 1 when full-press snap applies. Preserves r1 (0x70280's buffer pointer). Clobbers r2, r3.
