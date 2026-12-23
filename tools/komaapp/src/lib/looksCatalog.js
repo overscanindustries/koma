@@ -1,6 +1,6 @@
-// The 21 looks of the IMG SET list in the camera's display order (GR III order). `id` is the stored look id (bwrecipes: 1..20 in the record store, STANDARD 21), `name` the camera's string,
-// `group` the gallery section, `line` the one-liner. Display order only: ids never move.
-// Same shape as src/lib/looks.js ({id, name, group, line}) plus `slug` for the editor's address.
+// The 21 looks in the camera's display order: `id` the look id (STANDARD 21), `name` the camera's string, `group` the
+// gallery section, `line` the one-liner (a fragment: no period, no trademark, no photographer's name), `slug` the
+// editor's address.
 import {LOOKS_DATA as D} from './looksData.js';
 
 const LINES = {
@@ -16,8 +16,6 @@ const LINES = {
   'NOIR': 'Low key, red filter',
   'MATTE': 'Flat, lifted shadows, soft whites',
   'SELECT': 'Black and white with one color kept',
-  // POSITIVE and BLEACH follow the GRD IV refit: "warm hues kept, cool
-  // hues muted" and "teal", not the earlier wording
   'POSITIVE': 'Punchy contrast, warm hues kept, cool hues muted',
   'NEGATIVE': 'Gentle, muted, slightly cool',
   'SLIDE 50': 'Deep contrast, strong color, slightly warm',
@@ -44,7 +42,7 @@ export const LOOKS = D.order.map(id => {
   return {id, name, group: groupOf(id), line: LINES[name] || '', slug: slugOf(name)};
 });
 
-export const GROUPS = ['standard', 'mono', 'color', 'custom'];
+export const GROUPS = ['standard', 'color', 'mono', 'custom'];
 
 export function lookById(id) { return LOOKS.find(l => l.id === id) || null; }
 export function lookBySlug(slug) { return LOOKS.find(l => l.slug === slug) || null; }

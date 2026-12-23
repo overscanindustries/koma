@@ -2,7 +2,7 @@
 
 # Manual installation
 
-For app-guided setup, see [installation](install.md). You need a GR DIGITAL on firmware 2.40, Ricoh's 2.40 update file (`qrflect3` or `gr-240.exe`, from [Ricoh](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html); hashes in [installation](install.md#koma-on-the-camera)), a charged battery, a card reader, an SD card of 2 GB or less and the tools in [building](building.md). Keep an untouched copy of Ricoh's update for restoration.
+For guided setup, see [installation](install.md). You need a GR DIGITAL on firmware 2.40, Ricoh's 2.40 update file (`qrflect3` or `gr-240.exe`, from [Ricoh](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html); hashes in [installation](install.md)), a charged battery, a card reader, an SD card of 2 GB or less and the tools in [building](building.md). Keep an untouched copy of Ricoh's update for restoration.
 
 ## Build and flash the firmware
 
@@ -19,24 +19,62 @@ Reading `gr-240.exe` needs `bsdtar`.
 
 ## Install Koma
 
-Rebuild the Koma 1.0 package from Ricoh's file (the release ships it as `dist-release/koma-1.0.0.grmod.delta`, without Ricoh's bytes):
+Rebuild the package from Ricoh's file. The release ships it as `dist-release/koma-1.1.0.grmod.delta`, without Ricoh's bytes.
 
 ```sh
 tools/koma/koma make-package /path/to/qrflect3 -o GRMOD.BIN
 ```
 
-Or build your own package as described in [building](building.md). For an SD card of 2 GB or less, copy the package to the card root as `GRMOD.BIN` and power on. KOMA appears in the menu. For larger cards, install it in internal memory:
+You can also build your own package as described in [building](building.md).
 
-1. Put the [installer](../analysis/sdhc/diag/README.md) on the small card as `GRMOD.BIN` and the package as `KOMAPKG.BIN`.
-2. Power on, wait 60 seconds, then power off.
-3. Read `IRODUMP.TXT` on the card. Success is `result=installed` or `result=same`, with `dst_valid=1`, `copy_rc=0` and a final line `end=1`. `result=unmounted` or `badsrc` means nothing was written; `verify_fail` means the bad copy was deleted.
-4. Delete `GRMOD.BIN` and `KOMAPKG.BIN` from the card. A card copy of `GRMOD.BIN` takes precedence over the internal copy.
+**On a card of 2 GB or less:** copy the package to the card root as `GRMOD.BIN` and turn the camera on. The menu tabs read SHOOTING, CUSTOM and SETUP.
 
-## Update, remove or restore
+**In the camera, for any card:** use the installer. It replaces only an earlier Koma release or an empty slot, and runs once.
 
-- Update a card installation by replacing `GRMOD.BIN`. For internal memory, repeat the installer steps with the new package. Power-cycle the camera.
-- Remove a card installation by deleting `GRMOD.BIN` or removing the card.
-- To remove the internal copy, put the installer on a small card as `GRMOD.BIN` beside an empty `KOMARM.TXT`, with no `KOMAPKG.BIN`. Boot for 60 seconds and check for `result=removed`. This removal path has not been tested on a camera.
-- To restore Ricoh firmware, flash the untouched `qrflect3` as `QRFLECT3` using the steps above. Restoration over the current Koma firmware has not been tested on a camera. An internal copy may remain after a flash; remove it first if internal memory needs to be clean.
+```sh
+tools/koma/koma make-package /path/to/qrflect3 -o KOMAPKG.BIN
+tools/koma/koma make-package /path/to/qrflect3 --delta dist-release/koma-1.1.0-install.grmod.delta -o GRMOD.BIN
+```
 
-If the menu is unchanged, check the file name, card root and firmware tag. SDHC and SDXC cards need the internal installation. If the camera hangs, remove the battery and card. Koma settings remain in the camera after removal but are ignored by stock firmware.
+1. Copy both files to the root of an empty card of 2 GB or less.
+2. Turn the camera on. Wait at least 60 seconds and until the card is idle, then turn it off. Do not cut power: the old copy is deleted before the new one is written.
+3. Read `IROMINST.TXT` on the card. Success is `result=installed` or `result=recovered` with `dst_valid=1` and `copy_rc=0`, or `result=same`, and a last line `end=1`. With `unmounted` or `badsrc` nothing was written. With `restored`, the previous copy is back.
+4. Keep `KOMABAK.BIN`, the previous copy, on your computer. Check that `GRMOD.BIN` is gone from the card: a copy on a card overrides the one in the camera.
+
+If power was lost, finish the installation with the same card:
+
+1. Copy `IROMINST.TXT` and `KOMABAK.BIN` to your computer, then remove `IROMINST.TXT` from the card. The installer does nothing while it is there.
+2. Leave `KOMABAK.BIN` on the card if its SHA-256 is one of `previous` in `dist-release/koma-1.1.0.json`. Otherwise remove it, or replace it with a good copy you saved before.
+3. Keep `KOMAPKG.BIN`. Copy the installer to the card as `GRMOD.BIN` last, then repeat steps 2 to 4 above. The result is `recovered`.
+
+On another card, copy `KOMAPKG.BIN`, your good `KOMABAK.BIN` and then `GRMOD.BIN`.
+
+| `result=` | What to do |
+|---|---|
+| `backup_fail` | Nothing in the camera changed. Move `KOMABAK.BIN` off the card and try again. |
+| `unknown_prior` | Nothing in the camera changed. Add the `KOMABAK.BIN` you saved and try again. Without one, start Koma from a small card with the package as `GRMOD.BIN`. |
+| `verify_fail` | There is no usable copy in the camera. Try again. |
+
+## Update
+
+Updating from Koma 1.0 needs only the package. On a card, replace `GRMOD.BIN`. In the camera, repeat the installer steps. No firmware flash is needed.
+
+## Remove or restore
+
+- On a card, delete `GRMOD.BIN`.
+- In the camera, put the remover on an empty small card as `GRMOD.BIN` beside an empty file named `KOMARM.TXT`, start the camera as in step 2, and check `IROMINST.TXT` for `result=removed` and `end=1`:
+
+  ```sh
+  tools/koma/koma make-package /path/to/qrflect3 --delta dist-release/koma-1.1.0-remove.grmod.delta -o GRMOD.BIN
+  ```
+
+- To restore Ricoh's firmware, remove the internal copy first, then flash the untouched `qrflect3` as `QRFLECT3` with the steps above.
+
+The 1.1 installer and remover have not been tested on a camera. See [limitations](limitations.md).
+
+## If something goes wrong
+
+- The menu is unchanged: check the file name, the card root and the firmware tag. SDHC and SDXC cards need Koma in the camera.
+- The camera hangs: remove the battery and the card.
+
+Koma's settings stay in the camera after removal. Ricoh's firmware ignores them.

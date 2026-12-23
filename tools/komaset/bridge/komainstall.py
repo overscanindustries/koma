@@ -13,10 +13,9 @@ the bridge's USB write allowlist (komabridge.WRITE_ALLOWLIST) is untouched. What
   GET  /install/GRMOD.BIN       the package's bytes, rebuilt in memory from PACKAGE_DELTA and the stock file
                                 (tools/koma/loader.apply_delta), refused unless they are the recorded build
                                 (PACKAGE_SHA256); 409 no_stock without the stock file.
-  GET  /install/KOMAINST.BIN    the internal-memory installer (INSTALLER below), refused unless it is the recorded
-                                build. On a card of 2 GB or less it runs as GRMOD.BIN, copies KOMAPKG.BIN into
-                                /IROM/GRMOD.BIN, checks the copy and logs IRODUMP.TXT: the existing card route of
-                                docs/install.md "Internal memory", no new camera capability.
+  GET  /install/KOMAINST.BIN    the installer for the camera's internal memory, rebuilt the same way. On a card of 2 GB or
+                                less it runs once as GRMOD.BIN: it takes itself off the card, saves the previous copy as
+                                KOMABAK.BIN, copies KOMAPKG.BIN to /IROM/GRMOD.BIN, checks it and writes IROMINST.TXT.
   GET  /install/QRFLECT3?image=koma|official
                                 the update file for the card: the Koma 1.0 firmware (SD/SDHC/SDXC driver + /IROM fallback,
                                 tag 240K1.0; built in memory from the stock file by tools/koma/loader.build_koma10, refused
@@ -32,6 +31,7 @@ is Ricoh's own updater at a keyed power-on; the app walks the user through it (d
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import tempfile
 import threading
@@ -41,38 +41,32 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent.parent
 REPO = TOOLS.parent
 KOMALOG = "/EXT0/KOMALOG.TXT"
-# The Koma package the app installs: Koma 1.0, header KOMA V1.0.0 094F6569 G1, shipped as dist-release/
-# koma-1.0.0.grmod.delta (`koma package-delta`). Swapping the package is these constants.
-# PACKAGE_VERSION is the public release (docs/versioning.md); the app shows it, not the header string.
-# PACKAGE_MIN_FIRMWARE is the internal minimum Koma firmware generation (the header's trailing " G<n>"): 1, every Koma
-# firmware.
-PACKAGE_NAME = "koma-1.0.0.grmod"
-PACKAGE_SHA256 = "dd67a69ec0de60997cc741351261b611a90142e09b9b1815ea3f8a315a0840c6"   # dist-release/SHA256SUMS
-PACKAGE_BYTES = 61784
-PACKAGE_BUILD = "094F6569"
-PACKAGE_DELTA = REPO / "dist-release" / "koma-1.0.0.grmod.delta"
-PACKAGE_DELTA_SHA256 = "4dd819c100eab3f9c5d585768eb944da2f505ad84be8e403bb00d15b1b9f4f58"
-# Builds this package is known to replace (build ids; the app calls each "an earlier Koma build"): pre-release
-# packages (747F061F, 896AEBBC, 4113C2A7, D4208A4F, 64CE9496) and an unreleased 1.0 candidate (898B5C3D).
-# The app also treats a camera whose firmware tag names an earlier build (240K2, 240K2.x) or an older release as older
-# (tools/komaapp/src/lib/onboard.svelte.js classify), and offers no update to any other build.
-SUPERSEDES = ("747F061F", "896AEBBC", "4113C2A7", "D4208A4F", "64CE9496", "898B5C3D")
-PACKAGE_VERSION = "1.0.0"
-PACKAGE_MIN_FIRMWARE = 1
+# The release the app installs. dist-release/koma-<version>.json (`koma make-release`) describes its files: names, sizes,
+# hashes, build id and PACKAGE_MIN_FIRMWARE, the internal minimum Koma firmware generation.
+PACKAGE_VERSION = "1.1.0"
+MANIFEST = REPO / "dist-release" / f"koma-{PACKAGE_VERSION}.json"
+_release = json.loads(MANIFEST.read_text(encoding="utf-8"))
+_package, _installer = _release["package"], _release["install"]
+PACKAGE_NAME, PACKAGE_SHA256, PACKAGE_BYTES = _package["name"], _package["sha256"], _package["bytes"]
+PACKAGE_BUILD, PACKAGE_MIN_FIRMWARE = _package["build_id"], _package["min_firmware_gen"]
+PACKAGE_DELTA, PACKAGE_DELTA_SHA256 = MANIFEST.parent / _package["delta"]["file"], _package["delta"]["sha256"]
 PACKAGE_ROUTE = "/install/GRMOD.BIN"
-# The /IROM installer (analysis/sdhc/diag/irodump.grmod: irominstall v2 + a dump step; Koma's own Thumb). The loader
-# rules it applies allow package bodies up to 0x10000 B.
-INSTALLER = REPO / "analysis" / "sdhc" / "diag" / "irodump.grmod"
-INSTALLER_SHA256 = "081090c47e80e2f61155cf33b271575d709655297270c470b354c45ba8a4107b"
+INSTALLER_NAME, INSTALLER_SHA256, INSTALLER_BYTES = _installer["name"], _installer["sha256"], _installer["bytes"]
+INSTALLER_DELTA, INSTALLER_DELTA_SHA256 = MANIFEST.parent / _installer["delta"]["file"], _installer["delta"]["sha256"]
 INSTALLER_ROUTE = "/install/KOMAINST.BIN"
+# Builds this package is known to replace: pre-release packages (747F061F, 896AEBBC, 4113C2A7, D4208A4F, 64CE9496), an
+# unreleased 1.0 candidate (898B5C3D) and 1.0.0 (094F6569). The app also treats a camera whose firmware tag names an
+# earlier build (240K2, 240K2.x) or an older release as older (tools/komaapp/src/lib/onboard.svelte.js classify), and
+# offers no update to any other build.
+SUPERSEDES = ("747F061F", "896AEBBC", "4113C2A7", "D4208A4F", "64CE9496", "898B5C3D", "094F6569")
 STOCK_MAX = 16 << 20          # gr-240.exe is 1.2 MB, qrflect3 2.1 MB; anything near this is not a Ricoh file
 KOMA_TAG = "240K1.0"          # the Koma 1.0 firmware's MakerNote tag (tools/koma/loader.KOMA10_TAG); the package
-                              # stamps its own photo tag at boot (tools/koma/features/fwtag.py), also 240K1.0 for 1.0
+                              # stamps its own photo tag at boot (tools/koma/features/fwtag.py)
 
 _lock = threading.Lock()
 _uploaded: dict = {"data": None}   # the stock qrflect3 bytes the user sent this run
 _found: dict = {}                  # (path, size, mtime) -> verified stock bytes, so gr-240.exe is unpacked once
-_built: dict = {}                  # (stock sha, delta sha, PACKAGE_SHA256) -> the rebuilt package
+_built: dict = {}                  # (stock sha, delta sha, module sha) -> the rebuilt package or installer
 
 
 class InstallError(Exception):
@@ -160,50 +154,50 @@ def package_info() -> dict | None:
     stock, _ = _stock()
     return {"route": PACKAGE_ROUTE, "name": PACKAGE_NAME, "bytes": PACKAGE_BYTES, "published_sha256": PACKAGE_SHA256,
             "delta_sha256": delta_sha, "delta_published_sha256": PACKAGE_DELTA_SHA256,
-            "build_id": PACKAGE_BUILD, "ready": stock is not None and delta_sha == PACKAGE_DELTA_SHA256,
+            "build_id": PACKAGE_BUILD, "sum": _package["sum"], "ready": stock is not None and delta_sha == PACKAGE_DELTA_SHA256,
             "supersedes": list(SUPERSEDES), "version": PACKAGE_VERSION, "min_firmware_gen": PACKAGE_MIN_FIRMWARE}
 
 
-def package_bytes() -> bytes:
-    """The package for the card, rebuilt from the delta and the stock file, only when it is the recorded build."""
-    if not PACKAGE_DELTA.is_file():
-        raise InstallError(404, "This computer has no Koma package.", code="no_package")
+def _rebuild(what: str, path: Path, delta_sha: str, sha: str) -> bytes:
+    """A card file from its delta and the stock file, only when it is the recorded build. what: package | installer."""
+    if not path.is_file():
+        raise InstallError(404, f"This computer has no Koma {what}.", code=f"no_{what}")
     stock, _ = _stock()
     if stock is None:
         raise InstallError(409, "Ricoh's 2.40 update file is not on this computer.", code="no_stock")
-    delta = PACKAGE_DELTA.read_bytes()
-    key = (hashlib.sha256(stock).hexdigest(), hashlib.sha256(delta).hexdigest(), PACKAGE_SHA256)
-    if key[1] != PACKAGE_DELTA_SHA256:
-        raise InstallError(409, "The Koma package on this computer is not the recorded build.", code="package_changed")
+    delta = path.read_bytes()
+    key = (hashlib.sha256(stock).hexdigest(), hashlib.sha256(delta).hexdigest(), sha)
+    changed = InstallError(409, f"The Koma {what} on this computer is not the recorded build.", code=f"{what}_changed")
+    if key[1] != delta_sha:
+        raise changed
     with _lock:
         data = _built.get(key)
     if data is None:
         loader = _loader()
         try:
-            data = loader.apply_delta(stock, delta, PACKAGE_SHA256)
+            data = loader.apply_delta(stock, delta, sha)
         except loader.LoaderError:
-            raise InstallError(409, "The Koma package on this computer is not the recorded build.", code="package_changed")
+            raise changed
         with _lock:
             _built[key] = data
     return data
 
 
-def installer_info() -> dict | None:
-    if not INSTALLER.is_file():
-        return None
-    data = INSTALLER.read_bytes()
-    return {"route": INSTALLER_ROUTE, "name": INSTALLER.name, "bytes": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(), "published_sha256": INSTALLER_SHA256}
+def package_bytes() -> bytes:
+    return _rebuild("package", PACKAGE_DELTA, PACKAGE_DELTA_SHA256, PACKAGE_SHA256)
 
 
 def installer_bytes() -> bytes:
-    """The /IROM installer for the card, only when it is the recorded build."""
-    if not INSTALLER.is_file():
-        raise InstallError(404, "This computer has no Koma installer.", code="no_installer")
-    data = INSTALLER.read_bytes()
-    if hashlib.sha256(data).hexdigest() != INSTALLER_SHA256:
-        raise InstallError(409, "The Koma installer on this computer is not the recorded build.", code="installer_changed")
-    return data
+    return _rebuild("installer", INSTALLER_DELTA, INSTALLER_DELTA_SHA256, INSTALLER_SHA256)
+
+
+def installer_info() -> dict | None:
+    if not INSTALLER_DELTA.is_file():
+        return None
+    return {"route": INSTALLER_ROUTE, "name": INSTALLER_NAME, "bytes": INSTALLER_BYTES, "published_sha256": INSTALLER_SHA256,
+            "delta_sha256": hashlib.sha256(INSTALLER_DELTA.read_bytes()).hexdigest(),
+            "delta_published_sha256": INSTALLER_DELTA_SHA256,
+            "previous": [p["sha256"] for p in _release["previous"]]}
 
 
 def install_info() -> dict:

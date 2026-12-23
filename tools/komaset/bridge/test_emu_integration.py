@@ -14,6 +14,7 @@ import os
 import struct
 import sys
 import threading
+import tempfile
 import time
 import unittest
 import urllib.error
@@ -27,7 +28,6 @@ import komabridge as KB  # noqa: E402
 from test_komabridge import decode_png, read_part  # noqa: E402
 
 DEPS, WHY = emulink.deps_ok()
-SHOTS = Path(os.environ.get("EMU_SHOTS") or (HERE / "testdata" / ".emu-shots"))
 LAYOUT = 0x8BB          # MENU LAYOUT (menu5), outside every merge exclude range
 KSIO_STATUS = 0x8DC     # settingsio last-import status: 1 ok
 TIMES = {}
@@ -60,7 +60,13 @@ class EmuBridge(unittest.TestCase):
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.wait_connected(boots=1)
         TIMES["boot (to /status connected)"] = [round(time.time() - t0, 1)]
-        SHOTS.mkdir(parents=True, exist_ok=True)
+        if os.environ.get("EMU_SHOTS"):
+            cls.shots = Path(os.environ["EMU_SHOTS"])
+            cls.shots.mkdir(parents=True, exist_ok=True)
+        else:
+            tmp = tempfile.TemporaryDirectory(prefix="koma-emu-shots-")
+            cls.addClassCleanup(tmp.cleanup)
+            cls.shots = Path(tmp.name)
 
     @classmethod
     def tearDownClass(cls):
@@ -144,7 +150,7 @@ class EmuBridge(unittest.TestCase):
     def test_4_tether_menu_osd(self):
         code, hdr, before = timed("GET /live/frame?mode=2")(self.req)("GET", "/live/frame?mode=2", raw=True)
         self.assertEqual(code, 200)
-        (SHOTS / "osd-before-menu.png").write_bytes(before)
+        (self.shots / "osd-before-menu.png").write_bytes(before)
         code, _, r = timed("POST /keys/tap MENU")(self.req)("POST", "/keys/tap", {"code": 23})
         self.assertTrue(r["ok"], r)
         time.sleep(5)      # the emulator advances by the idle wall time (capped), so the menu gets drawn
@@ -156,7 +162,7 @@ class EmuBridge(unittest.TestCase):
         self.link.stop_live("osd")
         self.assertEqual(part[0]["content-type"], "image/png")
         png = part[1]
-        (SHOTS / "osd-menu.png").write_bytes(png)
+        (self.shots / "osd-menu.png").write_bytes(png)
         d = decode_png(png)
         drawn = sum(1 for i in d["index"] if i)
         print("menu frame", d["w"], "x", d["h"], "drawn pixels", drawn, flush=True)
@@ -169,7 +175,7 @@ class EmuBridge(unittest.TestCase):
             img = Image.open(io.BytesIO(png)).convert("RGBA")
             bg = Image.new("RGBA", img.size, (128, 128, 128, 255))
             Image.alpha_composite(bg, img).convert("RGB").resize((720, 480), Image.NEAREST).save(
-                SHOTS / "osd-menu-on-grey.png")
+                self.shots / "osd-menu-on-grey.png")
         except ImportError:
             pass
 
@@ -183,7 +189,7 @@ class EmuBridge(unittest.TestCase):
             code, hdr, img = timed(f"GET /live/frame?mode={mode}")(self.req)("GET", f"/live/frame?mode={mode}", raw=True)
             self.assertEqual(code, 200, img[:200])
             self.assertEqual(hdr["Content-Type"], ctype)
-            (SHOTS / f"live-mode{mode}.{'png' if mode == 0 else 'jpg'}").write_bytes(img)
+            (self.shots / f"live-mode{mode}.{'png' if mode == 0 else 'jpg'}").write_bytes(img)
             print(f"mode {mode}: {len(img)} bytes, flags {hdr.get('X-Frame-Flags')}", flush=True)
             if mode == 0:
                 d = struct.unpack(">II", img[16:24])
@@ -194,6 +200,24 @@ class EmuBridge(unittest.TestCase):
 
     def test_5_shoot_keyset_path(self):
         """The shot keys run through the firmware's -CCTL keyset handler; the model completes no shot (no JPEG)."""
+        # The preceding OSD test leaves the menu open. The shutter guard
+        # must refuse before listing photos or pressing a key in that state.
+        code, _, state = self.req("GET", "/ram/state")
+        self.assertEqual(code, 200)
+        print("menu state", state["cam_state"], state["monitor_run"], flush=True)
+        if not KB._shot_idle(state):
+            code, _, result = self.req("POST", "/tether/shoot")
+            self.assertEqual(result["outcome"], "unsettled", result)
+            self.assertEqual(result["replies"], [])
+        code, _, r = self.req("POST", "/keys/tap", {"code": 23})
+        self.assertTrue(r["ok"], r)
+        for _ in range(8):
+            time.sleep(2)
+            code, _, state = self.req("GET", "/ram/state")
+            print("after MENU", state["cam_state"], state["monitor_run"], flush=True)
+            if KB._shot_idle(state):
+                break
+        self.assertTrue(KB._shot_idle(state), state)
         code, _, r = timed("POST /tether/shoot")(self.req)("POST", "/tether/shoot")
         print("shoot:", r.get("outcome"), [x["reply"][:3] for x in r.get("replies", [])], flush=True)
         self.assertEqual(code, 200, r)

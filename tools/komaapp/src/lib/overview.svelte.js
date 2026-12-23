@@ -13,6 +13,7 @@ import {S, B, readFromCamera} from './settings.svelte.js';
 import {bridgeJson, bridgeFetch, b64decode} from './bridge.js';
 import {readExif} from './exif.js';
 import {clean, showValue, komaRelease} from './words.js';
+import {oneMenu} from './looksStore.js';
 
 const RCP_ACT = 0x8c0, IMG_SET = 0x030;
 
@@ -32,7 +33,7 @@ export const rest = $state({
 });
 
 // The look by its camera name: a Koma look (the look store's active id) first, else the stock IMG SET value, with
-// NORMAL shown as STANDARD (Look IA).
+// NORMAL shown as STANDARD.
 function lookOf(act, img) {
   const M = E.getMap();
   const rf = M && M.byName.recipe_rcp_active, f = M && M.byName.img_set;
@@ -139,7 +140,7 @@ export function refresh() {
 }
 
 // Koma on the camera, from the settings block: the release the firmware tag names (words.js komaRelease; null for an
-// earlier build's tag and for Rev024M), the menu layout, the raw tag (words.js komaOnCamera, and Details).
+// earlier build's tag and for Rev024M), the menu layout (Koma 1.0 only), the raw tag (words.js komaOnCamera, and Details).
 // state: 'reading' | 'koma' | 'none' (no PARAM.CUR, or a block without the KOMA header) | 'error' | 'card'
 export function komaFacts() {
   void S.rev;
@@ -151,5 +152,5 @@ export function komaFacts() {
   if (E.komaVersion(B.orig) === null) return {state: 'none'};
   const {version, tag} = komaRelease(B.orig);
   const M = E.getMap(), f = M && M.byName.menu_layout;
-  return {state: 'koma', version, tag, layout: f ? showValue(f, B.orig) : null};
+  return {state: 'koma', version, tag, layout: f && !oneMenu(B.orig) ? showValue(f, B.orig) : null};
 }

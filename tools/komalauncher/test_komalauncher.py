@@ -438,12 +438,12 @@ class UsbReadiness(unittest.TestCase):
 
 
 class Version(unittest.TestCase):
-    """One version line (docs/versioning.md): set in komalauncher.VERSION, shown as "Koma 1.0"."""
+    """One version line (docs/versioning.md): set in komalauncher.VERSION, shown as "Koma 1.1"."""
 
     def test_the_one_version(self):
-        self.assertEqual(komalauncher.VERSION, "1.0.0")
-        self.assertEqual(komalauncher.version_text(), "1.0")
-        self.assertEqual(komalauncher.version_text("1.0.1"), "1.0.1")
+        self.assertEqual(komalauncher.VERSION, "1.1.0")
+        self.assertEqual(komalauncher.version_text(), "1.1")
+        self.assertEqual(komalauncher.version_text("1.1.1"), "1.1.1")
         self.assertEqual(komalauncher.version_text(None), "")
 
     def test_the_package_reads_it(self):
@@ -550,7 +550,8 @@ class Package(unittest.TestCase):
             self.assertIn(needed, names)
         sys.path.insert(0, str(paths.BRIDGE_PY.parent))
         import komainstall
-        self.assertIn(komainstall.PACKAGE_DELTA.resolve().relative_to(komainstall.REPO.resolve()).as_posix(), names)
+        for path in (komainstall.MANIFEST, komainstall.PACKAGE_DELTA, komainstall.INSTALLER_DELTA):
+            self.assertIn(path.resolve().relative_to(komainstall.REPO.resolve()).as_posix(), names)
         self.assertFalse([n for n in names if "/test_" in n], "no tests in the package")
         self.assertFalse([n for n in names if n.startswith("firmware/") or koma_build.RICOH.match(n.rsplit("/", 1)[-1])],
                          "no Ricoh file in the package")
@@ -565,7 +566,7 @@ class Terminal(unittest.TestCase):
 
     def test_one_line_per_phase(self):
         start = model.Snapshot(phase="starting", port=9700)
-        self.assertEqual(self.lines(start), ["Starting Koma 1.0."])
+        self.assertEqual(self.lines(start), ["Starting Koma 1.1."])
         running = model.Snapshot(phase="running", port=9700)
         self.assertEqual(self.lines(running, start), ["Koma is running at http://localhost:9700/  (Ctrl-C quits)"])
         self.assertEqual(self.lines(running, running), [])
@@ -741,7 +742,7 @@ class StartupWindowMac(unittest.TestCase):
         from komalauncher import look, ui_mac
         NSApplication.sharedApplication()
         ui_mac.register_fonts()
-        window = ui_mac.StartupWindow(None, Path.home() / "Library" / "Logs" / "Koma" / "bridge.log", version="1.0.0")
+        window = ui_mac.StartupWindow(None, Path.home() / "Library" / "Logs" / "Koma" / "bridge.log", version="1.1.0")
         window.update(model.Snapshot(phase="failed", reason="no_answer"), announce=False)
         frame = window.button.frame()
         right = frame.origin.x + frame.size.width - ui_mac.RING
@@ -954,7 +955,7 @@ class Cli(unittest.TestCase):
                                    "--data-dir", data], capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(done.returncode, 1)
         self.assertEqual(done.stderr.splitlines()[:2], [
-            "Starting Koma 1.0.",
+            "Starting Koma 1.1.",
             "Port 9720 is in use. Quit the program using it, or run koma --port with another number."])
         self.assertEqual(done.stdout, "")
 

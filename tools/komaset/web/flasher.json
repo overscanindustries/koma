@@ -1,0 +1,7 @@
+{
+  "release": "1.1.0",
+  "firmware": {
+    "file": "tools/komaset/web/firmware-1.0.delta",
+    "sha256": "4f129a9035dc34993bb6f9764ac81ea67d9eeb96114b5cd3869d9f12a80d1913"
+  }
+}

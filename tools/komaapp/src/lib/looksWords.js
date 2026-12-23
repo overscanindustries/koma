@@ -26,7 +26,7 @@ export const W = {
   readingLooks: 'Reading the looks from the camera.',
 
   groups: {mono: 'Monochrome', color: 'Color', custom: 'Custom'},
-  tagAdj: 'ADJ',
+  tagAdj: 'ADJ.',
   tagEdited: 'Edited',
   ghostLine: "The camera's stock setting, not a look",
 
@@ -43,18 +43,16 @@ export const W = {
   setting: 'Setting it on the camera.',
   isSet: 'Now on the camera.',
   a11yOn: 'On the camera',
-  a11yAdj: 'ADJ lever on',
+  a11yAdj: 'On the ADJ. dial',
   a11yEdited: 'Edited, not applied',
 
-  // the selected look's ADJ LEVER flag, in the bar's sentence
-  onAdj: 'On the ADJ lever.',
+  // the selected look's ADJ. DIAL flag, in the bar's sentence
+  onAdj: 'On the ADJ. dial.',
 
   // no looks on this camera (the action is onboard.svelte.js setupEntry: Set up Koma / Continue setup)
   stockLabel: 'Official firmware',
   stockText: 'The looks need Koma on the camera.',
-  // the Koma on the camera is older than these looks: the fact alone. An Update Koma link returns only once the bundled
-  // package carries the Look IA (no package does today).
-  oldStore: 'The Koma on the camera stores looks in an older form.',
+  oldStore: 'This app does not support looks on the Koma in the camera. Update Koma to use them here.',
 
   // the Apply sheet, for a look: its title and its done line (the phases are apply.svelte.js STEPS; the keep line
   // after setting a look is words.js STATE.keepsLook). `to`: one look's name, or "2 looks"
@@ -70,14 +68,13 @@ export const W = {
   asShot: 'As shot',
   sample: 'Sample',
   splitLabel: 'Before and after',
-  adjHelp: 'The ADJ lever steps through the looks set to ON.',
-  // the Koma before the Look IA (builds before the Look IA): no ADJ LEVER setting, STANDARD is the camera's stock NORMAL
-  adjOld: 'The Koma on the camera has no ADJ LEVER setting.',
-  stdOld: 'The Koma on the camera keeps STANDARD as the stock NORMAL.',
+  adjHelp: 'The ADJ. dial steps through the looks set to ON.',
+  adjOld: 'The Koma on the camera has no list of looks for the ADJ. dial.',
+  stdPlain: "STANDARD is the camera's own NORMAL. It has no settings to edit.",
   toneOff: 'TONING is OFF.',
-  stock: 'Return to stock values',
-  stockSays: name => 'Puts ' + name + ' back to its stock values here. Apply sends them.',
-  atStock: 'At stock values.',
+  stock: 'Return to default values',
+  stockSays: name => 'Puts ' + name + ' back to its default values here. Apply sends them.',
+  atStock: 'At default values.',
   // the area-wide pending bar: "3 changes in 2 looks"; one look: "2 changes to NOIR"
   changes: n => plural(n, 'change', 'changes'),
   changesIn: (n, m, name) => plural(n, 'change', 'changes') + (m === 1 ? ' to ' + name : ' in ' + plural(m, 'look', 'looks')),
@@ -101,7 +98,7 @@ export const W = {
     modelText: "Drawn in this browser from Koma's own tone curves, filters, toning, color matrix, grain and vignette",
   },
 
-  // the Camera menu's IMG SET row on a Koma camera (views/settings/CameraMenu.svelte)
+  // the Camera menu's IMAGE CONTROL row (IMG SET on Koma 1.0) on a Koma camera (views/settings/CameraMenu.svelte)
   imgSetHelp: 'The look the camera shoots with.',
   changeInLooks: 'Change in Looks',
 };

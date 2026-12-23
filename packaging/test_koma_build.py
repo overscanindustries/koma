@@ -73,7 +73,7 @@ class AbsoluteLinks(unittest.TestCase):
 
 class Metadata(unittest.TestCase):
     def test_fields(self):
-        text = koma_build.metadata("1.0.0", readme="# Koma\n\n[x](docs/x.md)\n")
+        text = koma_build.metadata("1.1.0", readme="# Koma\n\n[x](docs/x.md)\n")
         head, _, body = text.partition("\n\n")
         fields = [line.split(": ", 1) for line in head.splitlines()]
         keys = [k for k, _ in fields]

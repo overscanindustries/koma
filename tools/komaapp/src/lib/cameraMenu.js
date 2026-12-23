@@ -1,24 +1,16 @@
-// Settings > Camera menu mirrors the camera's own menu, in the layout its MENU LAYOUT setting picks (Koma mode byte
-// 0x8bb: 0 5-TAB, 1 STOCK+KOMA, 2 GR II; tools/koma/features/menu5.py). GR II is used when the setting cannot be read
-// (a stock camera, a card file without Koma, an unknown value). Labels are the map's, which are the camera's own
-// spellings, except where a layout renames a row on the camera.
+// Settings > Camera menu mirrors the camera's own menu (tools/koma/features/menu5.py). Labels are the map's, which are the
+// camera's own spellings, except where a layout renames a row on the camera.
 //
-// GR II (with the Look IA: one IMG SET picker, no
-// RECIPE / EDIT RECIPE rows): SHOOTING, KEY CUST., SETUP.
-// STOCK+KOMA (menu5.py SK_STRIP): STILL = the stock still page, KOMA =
-// the Koma rows in topic pages, SETUP = the stock 30-row SETUP table in place.
-// 5-TAB (menu5.py STRIP and the vendor menu5tab TABS it reuses): STILL, KOMA, PLAY, CUSTOM, SETUP; PLAY, CUSTOM and
-// SETUP hold the stock SETUP rows split and renamed as the 5-tab module does.
-// The KOMA tab follows menu5.layout: one topic per page (FOCUS, EXPOSURE, DISPLAY, then OTHER for the mode rows);
-// the RECIPE page is gone with the Look IA.
+// Koma 1.1 has one menu: SHOOTING, CUSTOM, SETUP (`koma`), shown too when no Koma was read (a stock camera, a card file).
+// Koma 1.0 picks one of three with its MENU LAYOUT byte 0x8bb: 0 5-TAB, 1 STOCK+KOMA, 2 GR II (also for an unknown
+// value). There the KOMA tab has one topic per page: FOCUS, EXPOSURE, DISPLAY, then OTHER for the mode rows.
 //
 // A camera row is one map field, or a group of fields the camera shows behind one row (PIC QUALITY/SIZE, IMG SET's
 // detail rows). Action rows with no stored value (FORMAT, REG. MY SETTINGS, RESTORE DEFAULTS, INTERVAL, DATE SETTINGS'
-// clock, KOMA VERSION) are not settings and are left out. Fields the camera stores but sets elsewhere (the flash
+// clock, KOMA VERSION) are not settings and are left out, as is ADJ. LOOK LIST, which Looks edits. Fields the camera stores but sets elsewhere (the flash
 // button, the mode dial's scene, the M-mode dial values) follow in a quiet "Set on the camera" group at the end of the
 // first tab that takes them, so nothing in the map is lost. MY SETTINGS 1 and 2 are the two saved slots that REG. MY
-// SETTINGS writes; they follow the camera's tabs. Look parameters (recipe_*) belong to Looks (a later update) and
-// Advanced.
+// SETTINGS writes; they follow the camera's tabs. Look parameters (recipe_*) belong to Looks and Advanced.
 
 const IMG_SET = ['img_set', 'setting1_contrast', 'setting1_sharpness', 'setting1_color_depth', 'setting2_contrast',
   'setting2_sharpness', 'setting2_color_depth', 'bw_contrast', 'bw_sharpness', 'te_contrast', 'te_sharpness',
@@ -51,6 +43,24 @@ const KOMA_TAB = {id: 'koma', label: 'KOMA', topics: KOMA_TOPICS};
 const STILL_TAB = {id: 'still', label: 'STILL', rows: STILL_ROWS, elsewhere: ELSEWHERE};
 
 export const LAYOUTS = {
+  koma: {name: 'Koma', without: ['menu_layout'], tabs: [
+    {id: 'shooting', label: 'SHOOTING', rows: [
+      IMG_SET, ['white_balance', 'wb_detail'], ['iso'], ['auto_iso_max'], ['auto_iso_slow_shutter'], ['focus'],
+      ['snap_dist'], ['full_snap'], ['photometry'], ['exposure_comp'], ['cont_mode'], ['auto_bracket'], ['cl_bkt_bw_te'],
+      ['flash_expo_comp'], ['pic_quality', 'pic_size', 'pic_aspect'], ['raw_jpeg_setting'], ['digital_zoom'],
+      ['date_imprint'], ['image_with_sound'], ['long_exp_limit'],
+    ], elsewhere: ELSEWHERE},
+    {id: 'custom', label: 'CUSTOM', rows: [
+      ['start_setting'], ['adj_btn_set1'], ['adj_btn_set2'], ['adj_btn_set3'], ['adj_btn_set4'], ['adj_shtr_btn_set'],
+      ['zoom_btn_set'], ['dial_direction'],
+    ]},
+    {id: 'setup', label: 'SETUP', rows: [
+      ['lcd_brightness'], ['lcd_confirm'], ['info_disp'], ['highlight_alert'], ['focus_peaking'], ['synchro_monitor'],
+      ['auto_power_off'], ['beep_sound'], ['vol_settings'], ['af_aux_light'], ['date_format'], ['language'],
+      ['usb_connection'], ['video_out_mode'], ['enlge_photo_icon'], ['shtg_stgs_warng'], ['color_space'],
+      ['sequential_no'], ['koma_features'],
+    ]},
+  ]},
   grii: {name: 'GR II', tabs: [
     {id: 'shooting', label: 'SHOOTING', rows: [
       ['focus'], ['snap_dist'], ['full_snap'], ['photometry'],
@@ -94,18 +104,20 @@ export const SLOT_TABS = [
   {id: 'my2', label: 'MY SETTINGS 2', page: 'my2'},
 ];
 
-// MENU LAYOUT byte -> layout id; anything else (or no Koma) -> GR II.
-export function layoutFor(value) { return value === 0 ? 'fivetab' : value === 1 ? 'stockkoma' : 'grii'; }
+// oneMenu: the camera has Koma 1.1's menu, or no Koma to ask. value: Koma 1.0's MENU LAYOUT byte.
+export function layoutFor(value, oneMenu = false) {
+  return oneMenu ? 'koma' : value === 0 ? 'fivetab' : value === 1 ? 'stockkoma' : 'grii';
+}
 
 const PAGE_TAB = {shooting: ['shooting', 'still'], key_custom: ['keycust', 'custom', 'setup'], setup: ['setup'],
   koma: ['setup', 'koma']};
 
 // Build the menu from the parsed map: [{id, label, slot, groups: [{title, rows: [{key, label, fields: [f...]}]}]}].
 // userField(f) says whether a field may be shown outside Advanced.
-export function buildMenu(M, userField, layout = 'grii') {
+export function buildMenu(M, userField, layout = 'koma') {
   if (!M) return [];
-  const L = LAYOUTS[layout] || LAYOUTS.grii;
-  const placed = new Set();
+  const L = LAYOUTS[layout] || LAYOUTS.koma;
+  const placed = new Set(L.without || []);
   const take = names => names.map(n => M.byName[n]).filter(f => f && userField(f) && !placed.has(f.name))
     .map(f => { placed.add(f.name); return f; });
   const row = spec => {

@@ -188,6 +188,39 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.body.card["/EXT0/PARAM.DAT"], bytes(kv))
         self.transports_clean()
 
+    def test_missing_snapshot_cannot_replace_staged_settings(self):
+        self.body.card.pop(KB.PARAM_CUR)
+        self.body.card[KB.PARAM_DAT] = b"existing"
+        code, _, out = self.jreq("POST", "/settings", {"data": base64.b64encode(DEMO).decode(), "force": True})
+        self.assertEqual((code, out["code"]), (422, "no_param_cur"))
+        self.assertEqual(self.body.card[KB.PARAM_DAT], b"existing")
+
+    def test_camera_layout_and_force_checks(self):
+        cur = bytearray(DEMO)
+        cur[0x900:0x908] = b"RCP6" + bytes([6, 1, 2, 20])
+        old = bytearray(cur)
+        old[0x900:0x908] = b"RCP4" + bytes([4, 1, 2, 13])
+        KB.komaset.set_checksum(old, KB.load_map())
+        payload = base64.b64encode(old).decode()
+        for data, force, expected in [(cur, True, 422), (cur[:80], False, 422), (cur, "false", 400)]:
+            self.body.card[KB.PARAM_CUR] = bytes(data)
+            code, _, _ = self.jreq("POST", "/settings", {"data": payload, "force": force})
+            self.assertEqual(code, expected)
+            self.assertNotIn(KB.PARAM_DAT, self.body.card)
+
+    def test_settings_of_another_look_layout_are_refused(self):
+        """A file whose looks are stored as Koma 1.0 stores them never reaches a 1.1 camera, forced or not, and back."""
+        old, new = (mockcard.koma_cur(DEMO, tag=tag) for tag in (mockcard.MOCK_TAG_10, mockcard.MOCK_TAG))
+        for camera, file in ((new, old), (old, new)):
+            self.body.card[KB.PARAM_CUR] = camera
+            for force in (False, True):
+                code, _, out = self.jreq("POST", "/settings", {"data": base64.b64encode(file).decode(), "force": force})
+                self.assertEqual((code, out["code"]), (422, "recipe_mismatch"))
+            self.assertNotIn(KB.PARAM_DAT, self.body.card)
+            code, _, out = self.jreq("POST", "/settings", {"data": base64.b64encode(camera).decode()})
+            self.assertEqual(code, 200, out)
+            self.body.card.pop(KB.PARAM_DAT)
+
     def test_reboot_and_return(self):
         self.jreq("GET", "/status")
         blk = bytearray(DEMO)
@@ -347,7 +380,7 @@ class TetherTest(unittest.TestCase):
         self.body = mockcard.MockBody(tether=tether, shot_delay_s=0.05, grow_s=grow_s)
         self.link = KB.Link(KB.MockBackend(self.body))
         self.link.af_wait_s = self.link.press_s = self.link.first_poll_s = 0.0
-        self.link.poll_s, self.link.shot_timeout_s = 0.02, 0.3
+        self.link.poll_s, self.link.shot_timeout_s = 0.02, 2.0
         self.link.stable_poll_s = 0.02
         l = self.link
         l.ksta_poll_s = l.settle_unseen_s = l.settle_delay_s = l.list_retry_s = 0.02
@@ -423,17 +456,14 @@ class TetherTest(unittest.TestCase):
         # -INFO was not sent before the file was complete: every -INFO on it saw the final size
         self.assertEqual([x for x in self.body.info_log if "RIMG0004" in x[0]], [(path, final)])
 
-    def test_stock_camera_no_file(self):
+    def test_stock_camera_never_gets_a_shutter_press(self):
         self.make(tether=False)
         self.post("/tether/start")
         r = self.post("/tether/shoot")
-        self.assertEqual(r["outcome"], "no_file", r)
+        self.assertEqual(r["outcome"], "no_state", r)
         self.assertFalse(r["ok"])
         self.assertIn("stock firmware", r["message"])
-        self.assertNotIn("photo", r)
-        self.assertEqual(self.body.keys, set())
-        self.assertEqual(r["replies"][-2:], [{"command": "-CCTL keyset,0,27", "reply": "200 -CCTL keyset command successful."},
-                                              {"command": "-CCTL keyset,0,26", "reply": "200 -CCTL keyset command successful."}])
+        self.assertEqual(self.body.key_log, [])
 
     def test_keys_released_on_failure(self):
         self.make(tether=True)
@@ -1234,6 +1264,58 @@ class KsetAllowlistTest(unittest.TestCase):
         self.assertEqual(body.kset("2240,300"), "451 -KSET value")
         self.assertIsNone(body.kset("nonsense"))
 
+    def test_mock_11_window_and_idle_rule(self):
+        body = mockcard.MockBody(koma=True)
+        self.assertEqual(body.kset("2240,5"), "451 -KSET busy")
+        body.remote = 2
+        self.assertEqual(body.kset("2240,5"), "200 -KSET 2240=5")
+        for off in (0xA1C, 0xA28, 0xA38):
+            self.assertEqual(body.kset(f"{off},1"), "451 -KSET range", hex(off))
+        body = mockcard.MockBody(koma=True, koma_tag=mockcard.MOCK_TAG_10)
+        self.assertEqual(body.kset(f"{0xA1C},1"), f"200 -KSET {0xA1C}=1")
+
+    def test_mock_11_active_look_and_fx_follow_each_other(self):
+        body = mockcard.MockBody(koma=True)
+        body.remote = 2
+
+        def put(off, value):
+            self.assertEqual(body.kset(f"{off},{value}"), f"200 -KSET {off}={value}")
+        put(0x8C2, 7)
+        put(0x8CC, 3)
+        put(0x8CD, 2)
+        self.assertEqual(body.ram[0x910:0x91C], mockcard.record_bytes(body.ram[0x8C1:0x8CA] + bytes([0])))
+        self.assertEqual(body.ram[0xA00], 0x5B)
+        before = bytes(body.ram)
+        for off in (0x910, 0x91B, 0xA00, 0x8C6):
+            self.assertEqual(body.kset(f"{off},5"), "451 -KSET value")
+        self.assertEqual(body.ram, before)
+        put(0x8C0, 11)
+        self.assertEqual((body.ram[0x030], body.ram[0x8CE]), (1, 0))      # SELECT: NORMAL base, not on the ADJ. dial
+        self.assertEqual(body.kset(f"{0x8C7},2"), "451 -KSET value")
+        put(0x8CE, 1)
+        self.assertIn(11, mockcard.adj_ids(body.ram))
+        put(0x8C0, 12)
+        put(0x8C7, 6)
+        put(0x8C0, 1)
+        self.assertEqual((body.ram[0x8C2], body.ram[0x8CC], body.ram[0x8CD], body.ram[0x030]), (7, 3, 2, 3))
+        body.osd_screen = "menu"
+        for off in (0x8C2, 0x8CC, 0x91C, 0xA01):
+            self.assertEqual(body.kset(f"{off},1"), "451 -KSET busy")
+
+    def test_mock_11_invalid_record_and_fx_use_defaults(self):
+        body = mockcard.MockBody(koma=True)
+        body.remote = 2
+        body.ram[0xA01] = 0xAF
+        for idx, value in ((9, 4), (9, 0x61), (5, 6)):
+            bad = bytearray(mockcard.RECIPE_DEFAULTS[1])
+            bad[idx] = value
+            body.ram[0x91C:0x928] = mockcard.record_bytes(bad)
+            self.assertEqual(body.kset("2240,2"), "200 -KSET 2240=2")
+            self.assertEqual(body.ram[0x8C1:0x8CA], bytes(mockcard.RECIPE_DEFAULTS[1][:9]))
+            self.assertEqual(body.ram[0x8CC:0x8CE], bytes(2))
+        self.assertEqual(body.kset(f"{0x8C2},8"), f"200 -KSET {0x8C2}=8")
+        self.assertEqual(mockcard.active_tone(body.ram), (8, 4))
+
     def test_mock_defaults_match_bwrecipes(self):
         sys.path.insert(0, str(HERE.parents[1]))
         try:
@@ -1539,6 +1621,26 @@ class RamTest(_Served, unittest.TestCase):
         self.assertEqual((self.body.ram[0x8C0], self.body.ram[0xA14]), (21, 0x52))
         self.assertEqual(self.jreq("POST", "/ram/batch", [{"off": 0xA28, "val": 1}])[0], 403)  # past the record
 
+    def test_addresses_of_the_10_layout_are_refused_on_a_11_camera(self):
+        self.body.ram = bytearray(mockcard.koma_cur(DEMO))
+        for off in (0xA14, 0xA1C, 0xA27):
+            before = bytes(self.body.ram)
+            status, _, d = self.jreq("POST", "/ram/batch", [{"off": 0x8C2, "val": 5}, {"off": off, "val": 1}])
+            self.assertEqual((status, d["code"]), (422, "look_layout"))
+            self.assertEqual(bytes(self.body.ram), before)
+        self.assertEqual(self.ksets(), [])
+
+    def test_adj_row_is_refused_on_a_build_of_unknown_layout(self):
+        """0x8ce has the opposite sense in 1.0 and 1.1."""
+        ram = bytearray(mockcard.koma_cur(DEMO))
+        ram[0x8D5:0x8DC] = b"240K2\0\0"
+        self.body.ram = ram
+        before = bytes(ram)
+        status, _, d = self.jreq("POST", "/ram/batch", [{"off": 0x8CE, "val": 1}])
+        self.assertEqual((status, d["code"]), (422, "look_layout"))
+        self.assertEqual(bytes(self.body.ram), before)
+        self.assertEqual(self.ksets(), [])
+
     def test_look_ia_mask_batch_with_a_non_default_active_look(self):
         """NOIR active with its ADJ LEVER ON (not its default); the web editor turns SELECT ON. The
         batch carries the mask bytes in offset order with the check byte 0xa1b last (looksWrites), every byte reaches the
@@ -1565,11 +1667,11 @@ class RamTest(_Served, unittest.TestCase):
         status, headers, page = self.req("GET", "/legacy")
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"<title>Koma Setup</title>", page)
+        self.assertIn(b"<title>Koma Setup", page)
         status, headers, page = self.req("GET", "/")  # the Koma app when built, else still the old page
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"<title>Koma</title>" if KB.app_index() else b"<title>Koma Setup</title>", page)
+        self.assertIn(b"<title>Koma</title>" if KB.app_index() else b"<title>Koma Setup", page)
         status, headers, data = self.req("GET", "/settings-map.json")
         self.assertEqual(status, 200)
         self.assertIn("fields", json.loads(data))
@@ -1711,7 +1813,7 @@ class AppServeTest(_FakeApp, _Served, unittest.TestCase):
         self.assertEqual(self.req("GET", "/index.html")[2], page)
         status, _, legacy = self.req("GET", "/legacy")
         self.assertEqual(status, 200)
-        self.assertIn(b"<title>Koma Setup</title>", legacy)
+        self.assertIn(b"<title>Koma Setup", legacy)
         self.assertEqual([c for t in self.body.transports for c in t.sent], [])  # no camera traffic for files
 
     def test_assets_and_types(self):
@@ -1758,7 +1860,7 @@ class AppServeTest(_FakeApp, _Served, unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("connected", d1)
         status, _, page = self.req("GET", "/legacy")
-        self.assertIn(b"<title>Koma Setup</title>", page)
+        self.assertIn(b"<title>Koma Setup", page)
         status, _, sw = self.req("GET", "/sw.js")
         self.assertNotIn(b"APP-SHADOW-FILE", sw)
         status, _, m = self.req("GET", "/settings-map.json")
@@ -1778,7 +1880,7 @@ class AppServeTest(_FakeApp, _Served, unittest.TestCase):
         KB.APP_DIST = Path(self._tmp.name) / "missing"
         status, _, page = self.req("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn(b"<title>Koma Setup</title>", page)
+        self.assertIn(b"<title>Koma Setup", page)
         self.assertEqual(self.req("GET", "/shoot", headers={"Accept": "text/html"})[0], 404)
 
 
@@ -2131,20 +2233,61 @@ class InfoShotTest(unittest.TestCase):
         self.assertNotIn("RIMG0004.JPG", [bytes(e)[:8].decode("latin1") for e in body.folder_entries] )
         self.assertEqual(body.lagged and body.lagged[0][1], "RIMG0004.JPG")
 
-    def test_no_shot_polls_info_until_30_s(self):
-        body = mockcard.MockBody(tether=False)   # stock: nothing fires
+    def test_no_file_polls_for_30_s_only_while_idle(self):
+        body = mockcard.MockBody(tether=True)
         link, clock = fake_time_link(body)
-        link.poll_s = 0.5
-        t0 = clock.t
         KB.tether_start(link)
-        t1 = clock.t
-        r = KB.tether_shoot(link, False)
-        self.assertEqual(r["outcome"], "no_file")
-        self.assertGreaterEqual(clock.t - t1, 30.0)
-        self.assertLess(clock.t - t1, 32.0)
-        infos = [c.strip() for t in body.transports for c in t.sent if c.startswith("-INFO")]
-        self.assertGreater(len(infos), 30)
-        self.assertEqual(set(infos), {"-INFO /EXT0/DCIM/100RICOH/RIMG0004.JPG"})
+        body.tether = False  # -KSTA still answers; the shutter command is acknowledged and nothing is taken
+        link.list_retry_s = 2.0
+        start = clock.t
+        self.assertEqual(KB.tether_shoot(link, False)["outcome"], "no_file")
+        self.assertAlmostEqual(clock.t - start, 30.0)
+        self.assertEqual(link.session.history.count("-INFO /EXT0/DCIM/100RICOH/RIMG0004.JPG"), 15)
+
+    def test_busy_before_listing_retry_stops_card_commands(self):
+        body = mockcard.MockBody(tether=True)
+        link, _ = fake_time_link(body)
+        KB.tether_start(link)
+        body.tether = False
+        sleep = link.sleep
+        link.list_retry_s = 2.0
+
+        def busy_after_first_listing(seconds):
+            sleep(seconds)
+            if seconds == link.list_retry_s:
+                body.ksta_overrides["cam_state"] = 9
+        link.sleep = busy_after_first_listing
+        self.assertEqual(KB.tether_shoot(link, False)["outcome"], "unsettled")
+        self.assertEqual(link.session.history.count("-INFO /EXT0/DCIM/100RICOH/RIMG0004.JPG"), 1)
+        self.assertTrue(link.shot_pending)
+
+    def test_no_state_never_touches_the_card(self):
+        body = mockcard.MockBody(tether=False)
+        link, _ = fake_time_link(body)
+        KB.tether_start(link)
+        self.assertEqual(KB.tether_shoot(link, False)["outcome"], "no_state")
+        self.assertFalse(any(c.startswith(("-INFO", "-NLST", "RETR")) for c in link.session.history))
+
+    def test_shoot_waits_a_moment_for_an_idle_camera(self):
+        body = mockcard.MockBody(tether=True)
+        link, clock = fake_time_link(body)
+        body.clock = clock
+        KB.tether_start(link)
+        body.ksta_overrides["cam_state"] = 6     # a half-press that is just ending
+        sleep = link.sleep
+
+        def idle_later(seconds):
+            sleep(seconds)
+            if clock.t - start >= 1.0:
+                body.ksta_overrides.clear()
+        start = clock.t
+        link.sleep = idle_later
+        self.assertEqual(KB.tether_shoot(link, False)["outcome"], "shot")
+        body.ksta_overrides["cam_state"] = 6     # and one that is not
+        link.sleep = sleep
+        presses = body.key_log.count((1, 27))
+        self.assertEqual(KB.tether_shoot(link, False)["outcome"], "unsettled")
+        self.assertEqual(body.key_log.count((1, 27)), presses)
 
 
 class KeepaliveStreamTest(unittest.TestCase):
@@ -2202,6 +2345,142 @@ class ShotSettleTest(unittest.TestCase):
         l.log = self.logs.append
         self.assertTrue(KB.tether_start(l)["ok"])
         return l
+
+    def test_pending_shot_blocks_restart_even_after_disconnect(self):
+        link = self.make()
+        link.shot_pending = True
+        link._drop("test")
+        with self.assertRaises(KB.BridgeError) as e:
+            KB.reboot(link)
+        self.assertEqual((e.exception.status, e.exception.extra["code"]), (409, "shot_pending"))
+        self.assertFalse(any("poff" in c for c in link.session.history))
+
+    def test_remote_and_interval_prevent_settings_push_and_restart(self):
+        link = self.make()
+        calls = (lambda: KB.put_settings(link, base64.b64encode(DEMO)), lambda: KB.reboot(link))
+
+        def refused():
+            for call in calls:
+                with self.assertRaises(KB.BridgeError) as e:
+                    call()
+                self.assertEqual((e.exception.status, e.exception.extra["code"]), (409, "remote_on"))
+        refused()
+        KB.tether_stop(link)
+        with link.interval.lock:
+            link.interval.state["running"] = True   # between two interval shots
+        refused()
+        self.assertFalse(any("poff" in c or "-STOR" in c for c in link.session.history))
+
+    def test_cancel_interval_waiting_for_camera(self):
+        link = self.make()
+        entered = threading.Event()
+        hold = link.hold_live
+
+        def notify():
+            hold()
+            entered.set()
+        link.hold_live = notify
+        with link.lock:
+            start = len(link.session.history)
+            link.interval.start(1, 1)
+            self.assertTrue(entered.wait(2))
+            link.interval.stop()
+        link.interval.thread.join(3)
+        self.assertFalse(link.interval.thread.is_alive())
+        self.assertEqual(link.interval.snapshot()["done"], 0)
+        self.assertEqual(link.interval.snapshot()["ended"], "cancelled")
+        self.assertEqual(link.session.history[start:], [])
+
+    def test_interval_ends_when_the_camera_state_is_unknown(self):
+        link = self.make()
+        link.idle_wait_s = 0.0
+        self.body.ksta_overrides["cam_state"] = 9
+        link.interval.start(1, 5)
+        link.interval.thread.join(5)
+        s = link.interval.snapshot()
+        self.assertEqual((s["running"], s["done"], s["ended"]), (False, 1, "unsettled"))
+
+    def test_keys_and_dial_check_remote_under_the_lock(self):
+        link = self.make()
+        for call in (lambda: KB.press_key(link, 23, KB.KEY_TAP), lambda: KB.set_dial(link, 4)):
+            out, started = [], threading.Event()
+
+            def run():
+                started.set()
+                try:
+                    call()
+                except KB.BridgeError as error:
+                    out.append(error.extra.get("code"))
+            with link.lock:                     # the request passed the route while remote control was still on
+                thread = threading.Thread(target=run)
+                thread.start()
+                started.wait(2)
+                tether, link.tether = link.tether, None
+                sent = len(link.session.history)
+            thread.join(3)
+            self.assertEqual(out, ["remote_off"])
+            self.assertEqual(link.session.history[sent:], [])
+            link.tether = tether
+
+    def test_manual_shutter_also_blocks_card_until_stop(self):
+        l = self.make()
+        self.assertTrue(KB.press_key(l, KB.KEY_FULL, KB.KEY_TAP)["ok"])
+        with self.assertRaises(KB.BridgeError):
+            l.run(KB.dcim_jpegs)
+        KB.tether_stop(l)
+        self.assertFalse(l.shot_pending)
+        self.assertTrue(l.run(KB.dcim_jpegs))
+
+    def test_timeout_keeps_card_blocked_until_recovery(self):
+        l = self.make()
+        l.shot_timeout_s = 0.06
+        l.idle_wait_s = 0.02
+        self.assertEqual(KB.tether_shoot(l, True)["outcome"], "unsettled")
+        self.assertFalse(any("shot settled" in x for x in self.logs))
+        self.assertTrue(l.shot_pending)
+        self.assertEqual(KB.tether_shoot(l, True)["outcome"], "unsettled")
+        with self.assertRaises(KB.BridgeError):
+            l.run(KB.dcim_jpegs)
+        commands = l.session.history
+        self.assertFalse(any(x.startswith(("-INFO", "-NLST", "-FDAT", "RETR"))
+                             for x in commands[commands.index("-CCTL keyset,1,27") + 1:]))
+        self.assertEqual(commands.count("-CCTL keyset,1,27"), 1)
+        l.shot_timeout_s = 3
+        KB.tether_start(l)
+        self.assertFalse(l.shot_pending)
+        self.assertTrue(l.run(KB.dcim_jpegs))
+
+    def test_state_loss_after_press_prevents_card_access(self):
+        l = self.make()
+        real = l.session.ram_state
+
+        def state():
+            if l.shot_pending:
+                raise KB.CameraError("501 -KSTA")
+            return real()
+        l.session.ram_state = state
+        self.assertEqual(KB.tether_shoot(l, True)["outcome"], "unsettled")
+        self.assertTrue(l.shot_pending)
+        l.session.ram_state = lambda: (_ for _ in ()).throw(KB.ProtocolError("bad frame"))
+        with self.assertRaises(KB.BridgeError):
+            KB.tether_shoot(l, True)
+        self.assertTrue(l.shot_pending)
+        self.assertIsNone(l.session)
+        with self.assertRaises(KB.BridgeError):
+            l.run(KB.dcim_jpegs)
+
+    def test_busy_during_final_delay_restarts_wait(self):
+        l, clock = fake_time_link(mockcard.MockBody())
+        l.settle_delay_s = 0.05
+        l.shot_pending = True
+        samples = iter([(9, 0), (2, 1), (2, 0), (9, 0)])
+
+        class State:
+            def ram_state(self):
+                c, m = next(samples, (2, 1))
+                return dict(cam_state=c, monitor_run=m)
+        self.assertGreaterEqual(KB.wait_settled(l, State(), clock.t + 1), 4 * l.ksta_poll_s + l.settle_delay_s)
+        self.assertFalse(l.shot_pending)
 
     def test_settle_waits_for_cam_state_2(self):
         out = KB.tether_shoot(self.make(), False)

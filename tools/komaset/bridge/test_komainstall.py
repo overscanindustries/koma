@@ -21,8 +21,7 @@ import komainstall as KI  # noqa: E402
 import mockcard  # noqa: E402
 import selftest  # noqa: E402
 
-STOCK = KI.REPO / "firmware" / "extracted" / "GR DIGITAL Update" / "Firmware rel 2.40" / "qrflect3"
-HAVE_STOCK = STOCK.is_file() and hashlib.sha256(STOCK.read_bytes()).hexdigest() == KI._loader().STOCK_SHA256
+HAVE_STOCK = KI._stock()[0] is not None   # KOMA_FIRMWARE, or the copy in this checkout
 
 
 class Server(unittest.TestCase):
@@ -35,14 +34,11 @@ class Server(unittest.TestCase):
         self.port = self.server.server_address[1]
         self.server.RequestHandlerClass = KB.make_handler(self.link, self.port)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self._env = os.environ.pop("KOMA_FIRMWARE", None)
 
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
         KI.forget_upload()
-        if self._env is not None:
-            os.environ["KOMA_FIRMWARE"] = self._env
 
     def req(self, method, path, body=None):
         r = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=body, method=method)
@@ -76,15 +72,16 @@ class Server(unittest.TestCase):
         status, d = self.jreq("GET", "/install")
         self.assertEqual(status, 200)
         p = d["package"]
-        self.assertEqual((p["route"], p["name"]), ("/install/GRMOD.BIN", "koma-1.0.0.grmod"))
+        self.assertEqual((p["route"], p["name"]), ("/install/GRMOD.BIN", KI.PACKAGE_NAME))
         sums = dict(reversed(l.split()) for l in (KI.REPO / "dist-release" / "SHA256SUMS").read_text().splitlines())
-        self.assertEqual(p["published_sha256"], sums["koma-1.0.0.grmod"])   # the recorded build
+        self.assertEqual(hashlib.sha256(KI.MANIFEST.read_bytes()).hexdigest(), sums[KI.MANIFEST.name])
+        self.assertEqual(p["published_sha256"], KI.PACKAGE_SHA256)
         self.assertEqual(hashlib.sha256(KI.PACKAGE_DELTA.read_bytes()).hexdigest(), KI.PACKAGE_DELTA_SHA256)
-        self.assertEqual(KI.PACKAGE_DELTA_SHA256, sums["koma-1.0.0.grmod.delta"])
+        self.assertEqual(KI.PACKAGE_DELTA_SHA256, sums[KI.PACKAGE_NAME + ".delta"])
         self.assertEqual((p["delta_sha256"], p["delta_published_sha256"]), (KI.PACKAGE_DELTA_SHA256,) * 2)
-        self.assertEqual(p["supersedes"], ["747F061F", "896AEBBC", "4113C2A7", "D4208A4F", "64CE9496", "898B5C3D"])
+        self.assertEqual(p["supersedes"], ["747F061F", "896AEBBC", "4113C2A7", "D4208A4F", "64CE9496", "898B5C3D", "094F6569"])
         self.assertEqual((p["version"], p["min_firmware_gen"], p["build_id"], p["bytes"]),
-                         ("1.0.0", 1, "094F6569", 61784))
+                         ("1.1.0", 1, KI.PACKAGE_BUILD, KI.PACKAGE_BYTES))
         self.assertEqual(p["ready"], HAVE_STOCK)
         self.assertEqual(d["firmware"]["koma_tag"], "240K1.0")
 
@@ -95,13 +92,13 @@ class Server(unittest.TestCase):
         status, data = self.req("GET", p["route"])
         self.assertEqual(status, 200)
         self.assertEqual((hashlib.sha256(data).hexdigest(), len(data)), (p["published_sha256"], p["bytes"]))
-        self.assertIn(b"KOMA V1.0.0 094F6569 G1", data)         # docs/versioning.md manifest string
+        self.assertIn(f"KOMA V1.1.0 {KI.PACKAGE_BUILD} G1".encode(), data)         # docs/versioning.md manifest string
         length = int.from_bytes(data[8:12], "big")             # the installer's loader rules: format 1, flags 0,
         self.assertEqual((data[:4], data[4:6], data[6:8]), (b"GRMD", b"\0\1", b"\0\0"))   # 0 < L <= 0x10000, L % 4 == 0
         self.assertTrue(0 < length <= 0x10000 and length % 4 == 0 and len(data) == 20 + length)
 
     def test_package_needs_the_stock_file(self):
-        orig = KI.REPO
+        orig, env = KI.REPO, os.environ.pop("KOMA_FIRMWARE", None)
         KI.REPO = HERE / "nowhere"   # no research checkout copy of the stock file
         try:
             status, d = self.jreq("GET", "/install")
@@ -110,6 +107,8 @@ class Server(unittest.TestCase):
             self.assertEqual((status, d["code"]), (409, "no_stock"))
         finally:
             KI.REPO = orig
+            if env is not None:
+                os.environ["KOMA_FIRMWARE"] = env
 
     def test_a_changed_delta_is_reported_and_not_ready(self):
         orig = KI.PACKAGE_DELTA_SHA256
@@ -132,23 +131,24 @@ class Server(unittest.TestCase):
             finally:
                 setattr(KI, name, orig)
 
+    @unittest.skipUnless(HAVE_STOCK, "Ricoh's 2.40 qrflect3 is not in this checkout")
     def test_installer_is_served_for_the_internal_memory_route(self):
-        status, d = self.jreq("GET", "/install")
-        i = d["installer"]
-        self.assertEqual((i["route"], i["name"], i["bytes"]), ("/install/KOMAINST.BIN", "irodump.grmod", 2864))
-        self.assertEqual(i["sha256"], i["published_sha256"])
+        i = self.jreq("GET", "/install")[1]["installer"]
+        self.assertEqual((i["route"], i["name"], i["bytes"]), ("/install/KOMAINST.BIN", "koma-1.1.0-install.grmod", KI.INSTALLER_BYTES))
+        self.assertEqual(i["delta_sha256"], i["delta_published_sha256"])
         status, data = self.req("GET", i["route"])
         self.assertEqual(status, 200)
-        self.assertEqual(hashlib.sha256(data).hexdigest(), KI.INSTALLER_SHA256)
+        self.assertEqual((hashlib.sha256(data).hexdigest(), len(data)), (i["published_sha256"], i["bytes"]))
         self.assertEqual(data[:4], b"GRMD")
-        self.assertTrue(KI.PACKAGE_BYTES - 20 <= 0x10000)        # the package body fits the installer's loader rules
-        orig = KI.INSTALLER_SHA256
-        KI.INSTALLER_SHA256 = "0" * 64
-        try:
-            status, d = self.jreq("GET", "/install/KOMAINST.BIN")
-            self.assertEqual((status, d["code"]), (409, "installer_changed"))
-        finally:
-            KI.INSTALLER_SHA256 = orig
+        self.assertIn(KI.PACKAGE_BYTES.to_bytes(4, "big"), data)     # built for this package
+        for name in ("INSTALLER_SHA256", "INSTALLER_DELTA_SHA256"):
+            orig = getattr(KI, name)
+            setattr(KI, name, "0" * 64)
+            try:
+                status, d = self.jreq("GET", "/install/KOMAINST.BIN")
+                self.assertEqual((status, d["code"]), (409, "installer_changed"))
+            finally:
+                setattr(KI, name, orig)
 
     def test_upload_with_a_negative_length_is_refused(self):
         import http.client
@@ -161,6 +161,7 @@ class Server(unittest.TestCase):
         c.close()
 
     def test_firmware_image_needs_the_stock_file(self):
+        env = os.environ.get("KOMA_FIRMWARE")
         os.environ["KOMA_FIRMWARE"] = str(HERE / "does-not-exist")
         orig = KI.REPO
         KI.REPO = HERE / "nowhere"   # no research checkout copy either
@@ -171,7 +172,9 @@ class Server(unittest.TestCase):
             self.assertEqual((status, d["code"]), (409, "no_stock"))
         finally:
             KI.REPO = orig
-            os.environ.pop("KOMA_FIRMWARE", None)
+            os.environ.pop("KOMA_FIRMWARE")
+            if env is not None:
+                os.environ["KOMA_FIRMWARE"] = env
         status, d = self.jreq("GET", "/install/QRFLECT3?image=other")
         self.assertEqual(status, 400)
 
@@ -195,7 +198,7 @@ class Server(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_STOCK, "Ricoh's 2.40 qrflect3 is not in this checkout")
     def test_upload_of_the_stock_file(self):
-        status, d = self.jreq("POST", "/install/stock", STOCK.read_bytes())
+        status, d = self.jreq("POST", "/install/stock", KI._stock()[0])
         self.assertEqual(status, 200)
         self.assertEqual(d["sha256"], KI._loader().STOCK_SHA256)
         status, d = self.jreq("GET", "/install")

@@ -159,8 +159,10 @@ export async function rereadKeepEdits() {
 function keepEdits(edited, from) {
   const M = E.getMap();
   const cs0 = M ? M.csOff : 0xffc, cs1 = cs0 + (M ? M.csSize : 4);
+  // look edits made on a camera with the other look layout stay behind: their bytes mean something else here
+  const looks = E.lookFormat(from) !== E.lookFormat(B.blk), inLooks = i => (i >= 0x8c0 && i < 0x8d0) || (i >= 0x900 && i < 0xa40);
   let n = 0;
-  for (let i = 0; i < B.blk.length; i++) if ((i < cs0 || i >= cs1) && edited[i] !== from[i]) { B.blk[i] = edited[i]; n++; }
+  for (let i = 0; i < B.blk.length; i++) if ((i < cs0 || i >= cs1) && edited[i] !== from[i] && !(looks && inLooks(i))) { B.blk[i] = edited[i]; n++; }
   if (n) { E.bind(B.blk, B.orig); touch(); }
 }
 
@@ -214,7 +216,7 @@ export function pendingCount() {
 }
 
 // Save a block to this computer: a save dialog where the browser has one (the name is the person's choice), else a
-// download. Returns the file name used, or '' when the dialog was cancelled.
+// download. Returns the file name used, or '' when the dialog was cancelled. Throws when the file could not be written.
 export async function saveBlock(bytes, name) {
   const blob = new Blob([bytes], {type: 'application/octet-stream'});
   if (window.showSaveFilePicker) {
@@ -222,7 +224,10 @@ export async function saveBlock(bytes, name) {
       const fh = await window.showSaveFilePicker({suggestedName: name});
       const w = await fh.createWritable(); await w.write(blob); await w.close();
       return fh.name || name;
-    } catch (e) { if (e && e.name === 'AbortError') return ''; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return '';
+      throw e;
+    }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;

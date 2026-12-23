@@ -13,6 +13,7 @@ import * as E from '../engine/engine.js';
 import {postJson, bridgeJson, b64encode, b64decode} from './bridge.js';
 import {cam, poll} from './camera.svelte.js';
 import {readLive} from './settings.svelte.js';
+import {convertLooks} from './lookLayout.js';
 import {showValue, clean, differs, plural, STATE} from './words.js';
 
 export const STEPS = [
@@ -97,10 +98,16 @@ export function confirmBlock(now, sent) {
   return {ok: now.length === sent.length && !differ && (status === 1 || status === 3), status, differ};
 }
 
-// The file that goes to the camera: the job's bytes, the camera's own volatile bytes, a fresh checksum. With edits
+// The bridge refuses a transfer and a restart while remote control, interval shooting or an unconfirmed photo holds the
+// camera (409).
+const HELD = 'The camera is being controlled remotely or is still saving a photo. Stop that, then try again. Nothing was sent.';
+const HELD_RESTART = 'The camera is being controlled remotely or is still saving a photo. Stop that, then try again. The settings are on the card.';
+const held = e => e.status === 409;
+
+// The file that goes to the camera: the job's bytes with the looks in that camera's layout, the camera's own volatile bytes, a fresh checksum. With edits
 // (the pending bar), a volatile byte the user changed on purpose in Advanced is kept.
 function toSend(now) {
-  const out = job.bytes.slice();
+  const out = now ? convertLooks(now, job.bytes) : job.bytes.slice();
   if (now) for (let i = 0; i < out.length; i++) {
     if (!volatileMask[i]) continue;
     if (job.edits && job.base && job.bytes[i] !== job.base[i]) continue;
@@ -209,6 +216,7 @@ async function run(force, from = 'send', {gone: wasGone = false} = {}) {
     let now = null;
     try { now = b64decode((await bridgeJson('/settings', {timeout: 30000})).data); }
     catch (e) {
+      if (held(e)) return fail('send', HELD, e.message);
       if (!(e.data && e.data.code === 'no_param_cur'))
         return fail('send', 'The settings could not be sent. Nothing on the camera changed. Check the cable, then try again.', e.message);
     }
@@ -223,6 +231,8 @@ async function run(force, from = 'send', {gone: wasGone = false} = {}) {
       A.sub = job.differentSub;
       return fail('send', job.differentMsg || changedLine(changedFields(job.base, live || now)));
     }
+    if (now && E.lookFormat(now) !== E.lookFormat(convertLooks(now, job.bytes)))
+      return fail('send', 'These settings store looks in a format this camera does not use. Nothing was sent.');
     job.sent = toSend(now);
     job.wanted = (job.fields || shownFields(job.base || now, job.sent))
       .map(f => ({f, name: f.name, label: clean(f.label), want: showValue(f, job.sent)}));
@@ -234,8 +244,11 @@ async function run(force, from = 'send', {gone: wasGone = false} = {}) {
         A.canForce = true;
         return fail('send', 'This camera runs a different Koma version from these settings. Nothing was sent.', e.data.detail || e.message);
       }
+      if (held(e)) return fail('send', HELD, e.message);
+      if (e.data && e.data.code === 'no_param_cur')
+        return fail('send', 'The memory card has no settings file to check against. Turn the camera off and on, then try again. Nothing was sent.', e.message);
       if (e.status === 422) return fail('send', 'These settings failed the safety check. Nothing was sent.', e.message);
-      return fail('send', 'The settings could not be sent. Nothing on the camera changed. Check the cable, then try again.', e.message);
+      return fail('send', 'The camera did not confirm the transfer. If the settings reached the card, the camera loads them at its next start. Check the cable, then try again.', e.message);
     }
     i = 1;
   }
@@ -244,6 +257,7 @@ async function run(force, from = 'send', {gone: wasGone = false} = {}) {
     A.step = 'restart';
     try { await bridgeJson('/reboot', {method: 'POST', timeout: 15000}); }
     catch (e) {
+      if (held(e)) return fail('restart', HELD_RESTART, e.message);
       await poll();
       if (cam.state !== 'cam') return fail('restart', 'The cable came out before the camera restarted. Plug it back in.', e.message);
       return fail('restart', 'The camera did not take the restart. Turn it off and on by hand, then choose Try again.', e.message);

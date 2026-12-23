@@ -83,7 +83,7 @@ export const W = {
     stays: 'Photos and other files',
     phases: {backup: 'Backing up settings', write: 'Writing card', verify: 'Reading back'},
     ready: 'The card is ready.',
-    readyIrom: 'Koma is in the camera. The installer is off the card.',
+    readyIrom: 'Koma is in the camera. If the card holds KOMABAK.BIN, keep it on your computer: it is your previous Koma.',
     whyNot: {
       dcim: 'This is the DCIM folder. Choose the top level of the card.',
       'not-card': 'This folder is not the top level of a camera card. Choose the card itself.',
@@ -95,9 +95,12 @@ export const W = {
       differs: 'The card does not hold what was written. Choose the card again to write it once more.',
       still: names => 'The card still holds ' + names.join(' and ') + '. Delete it, then choose the card again.',
       fetch: 'This computer could not prepare the files. Restart Koma, then try again.',
-      'irom-none': 'The card has no finished record from the installer. Put it in the camera, turn the camera on for 1' + NB + 'minute, then choose the card again.',
+      'irom-none': 'The card has no finished record from the installer. Put it in the camera, turn the camera on for 1' + NB + 'minute, then choose the card again. If the power went off, go back and write the card again: it finishes the installation.',
       'irom-unmounted': 'The camera’s internal memory could not be opened. Nothing was written to it. Go back and choose On this card.',
-      'irom-verify': 'The copy in the camera did not read back and was removed. Put the card in the camera, turn it on for 1' + NB + 'minute, then choose the card again.',
+      'irom-restored': 'The new copy failed, so the camera put your previous Koma back. You can keep using it, or go back and write the card again.',
+      'irom-verify': 'The new copy failed and there is no usable copy in the camera. Go back and write the card again.',
+      'irom-backup': 'The camera could not use KOMABAK.BIN on the card. Nothing in the camera changed. Go back and write the card again.',
+      'irom-unknown': 'The camera holds a Koma file that the installer cannot identify. Nothing in the camera changed. If you saved KOMABAK.BIN, copy it to the card, then go back and write the card again. Without it, choose On this card.',
       'irom-refused': 'The installer did not copy Koma. Go back and write the card again.',
     },
     // a browser without the File System Access API (every card job writes one file)
@@ -169,13 +172,13 @@ export const W = {
 
   look: {
     lead: 'Choose the look the camera starts with.',
-    line: 'Change it any time in Looks, or with IMG SET on the camera.',
+    line: 'Change it any time in Looks, or with IMAGE CONTROL on the camera.',
     use: name => 'Use ' + name,
     setting: name => 'Setting ' + name + ' on the camera.',
     active: name => name + ' is active.',
     failed: 'The look could not be set. Check the cable, then try again.',
     busy: 'The camera is busy. Close its menu, then try again.',
-    notSupported: 'This Koma cannot set looks over USB. Choose one on the camera with IMG SET.',
+    notSupported: 'This Koma cannot set looks over USB. Choose one in the camera’s menu.',
     reading: 'Reading the looks from the camera.',
     tryAgain: 'Try again',
   },
@@ -229,7 +232,7 @@ export const SOURCES = {
   ],
   card2: ['docs/install.md section 2: flash QRFLECT3 alone, then delete it and copy GRMOD.BIN to the card root. One card holding both flashed and then ran the module once: one observation, not the documented procedure', 'STATIC'],
   connect: ['Plug order: the camera on first, then USB (komabridge README); confirmation reads KOMALOG.TXT over USB (RETR): the build id and STAGE 3', 'HW'],
-  irom: ['docs/install.md "Internal memory": the installer (irodump.grmod) as GRMOD.BIN and the package as KOMAPKG.BIN on a 2 GB card, power on 60 s, power off; IRODUMP.TXT result=installed, dst_valid=1, end=1. Verified on a camera with an earlier Koma build; with the Koma 1.0 package: not yet run on a camera', 'HW'],
+  irom: ['The installer as GRMOD.BIN and the package as KOMAPKG.BIN on a 2 GB card, one start, then IROMINST.TXT: result=installed, dst_valid=1, end=1. Not yet run on a camera', 'EMU'],
   card: ['Card files at the top level (Ricoh procedure step 3; the loader reads /ATA1/GRMOD.BIN). Install: QRFLECT3 alone, then GRMOD.BIN on a second trip (docs/install.md section 2)', 'STATIC'],
   official: {
     1: ['Official 2.40 QRFLECT3 over the loader Koma firmware (flash-1) by the same keyed power-on, then a normal boot and a photo tagged Rev0240', 'HW'],

@@ -2,15 +2,15 @@
 """Write tools/komaapp/src/lib/looksData.js: the numbers the Looks area's try-on and look store use, taken from the
 Koma firmware sources so the app never keeps its own copy of a look.
 
-Sources (all STATIC, nothing measured on a camera here):
-  tools/koma/features/bwrecipes.py  5.0  base tone curves (the 2-bit blob the module carries), the on-camera tone map
-                                         constants (fval), every look's default record, limits, display order, the
-                                         ADJ LEVER default mask, B&W filter luma words and the RED WB tilt, toning
-                                         (TE rows read from the 2.40 image), saturation steps, WARMTH step, the color
-                                         looks' matrix words and the TINT taps
-  tools/koma/vendor/colour/matrix_model.py  model v2 of the CC2 color stage (fitted to color probes 2 and 3, O-hw)
-  tools/koma/features/selcolour.py  2.0  SELECT hue bands, chroma threshold and soft edge
-  tools/koma/features/fx.py         1.0  GRAIN amplitudes and VIGNETTE k
+Sources:
+  tools/koma/features/bwrecipes.py   base tone curves, the on-camera tone map constants (fval), every look's default
+                                     record, limits, B&W filter luma words and the RED WB tilt, toning (TE rows read
+                                     from the 2.40 image), saturation steps, WARMTH step, the color looks' matrix words
+                                     and the TINT taps
+  tools/koma/features/lookpicker.py  the display order and the default ADJ. dial list
+  tools/koma/vendor/colour/matrix_model.py  model v2 of the CC2 color stage, fitted to color probes from a camera
+  tools/koma/features/selcolour.py   SELECT hue bands, chroma threshold and soft edge
+  tools/koma/features/fx.py          GRAIN amplitudes and VIGNETTE k
 
     python3 tools/komaapp/scripts/looks_data.py          # rewrite the file
     python3 tools/komaapp/scripts/looks_data.py --check  # exit 1 when the file is out of date
@@ -29,6 +29,13 @@ HERE = Path(__file__).resolve().parent
 APP = HERE.parent
 TOOLS = APP.parent
 OUT = APP / "src" / "lib" / "looksData.js"
+
+# The app's id for STANDARD, and Koma 1.0's own values for it, which a camera on 1.0 can change (p0..p8, kind).
+STD = 21
+STD_10 = [1, 4, 4, 4, 4, 3, 3, 3, 2, 33]
+# lookpicker.ORDER and SHORTLIST with STANDARD as 21
+ORDER = [STD, 12, 13, 16, 17, 15, 14, 1, 5, 10, 7, 6, 8, 4, 3, 9, 2, 11, 18, 19, 20]
+ADJ_DEFAULT = [STD, 1, 4, 3, 2, 12, 18]
 
 
 def select_defaults(sc) -> dict:
@@ -57,8 +64,16 @@ def build() -> str:
 
     bases = [{"name": n, "blob": base64.b64encode(bw.encode(bw.base_table(i))).decode()}
              for i, (n, _, _) in enumerate(bw.BASES)]
-    names = [r["name"] for r in bw.ALL]                      # by id - 1 (STANDARD is id 21)
-    defaults = [list(r["params"]) + [r["type"]] for r in bw.ALL]
+    try:
+        from koma.features import lookpicker
+    except ImportError:
+        lookpicker = None
+    if lookpicker and ([i or STD for i in lookpicker.ORDER], sorted(i or STD for i in lookpicker.SHORTLIST)) \
+            != (ORDER, sorted(ADJ_DEFAULT)):
+        raise SystemExit("lookpicker: the display order or the ADJ. dial list changed; update ORDER and ADJ_DEFAULT here")
+    looks = bw.RECIPES[:STD - 1]
+    names = [r["name"] for r in looks] + ["STANDARD"]        # by id - 1
+    defaults = [list(r["params"]) + [r["type"]] for r in looks] + [STD_10]
 
     def weights(word):
         r, b = (word >> 8) & 0xFF, word & 0xFF
@@ -72,18 +87,17 @@ def build() -> str:
         filters.append({"name": name, "w": weights(word), "wb": tilt})
 
     data = {
-        "source": {"bwrecipes": bw.VERSION, "selcolour": sc.VERSION, "fx": fx.VERSION, "matrix_model": "v2"},
         "bases": bases,
         "fval": {"lo": bw.LO, "hi": bw.HI, "pivot": bw.PIVOT, "key": bw.KEY_SH, "con": bw.CON_SH, "shd": bw.SHD_SH,
                  "hil": bw.HIL_SH},
         "names": names,
         "defaults": defaults,
-        "std": bw.STD,
-        "order": bw.DMAP,
-        "adj": bw.DEFMASK,
+        "std": STD,
+        "order": ORDER,
+        "adj": sum(1 << (i - 1) for i in ADJ_DEFAULT),
         "limits": [bw.LIMITS[t] for t in (bw.TYPE_BW, bw.TYPE_COLOR, bw.TYPE_SEL)],
         "rows": {r["id"]: {"label": r["label"], "options": r["options"]} for r in bw.ROWS
-                 if r["id"] in ("rp_curve", "rp_contrast", "rp_sharp", "rp_grain", "rp_vig", "rp_adjlever")},
+                 if r["id"] in ("rp_curve", "rp_contrast", "rp_sharp", "rp_grain", "rp_vig")},
         # p5..p7 by look type (0 B&W, 1 color, 2 SELECT): [label, options], as menu5's row variants show them
         "slots": [[list(row["variants"]["alts"][t]) for row in (next(r for r in bw.ROWS if r["id"] == pid)
                                                                   for pid in ("rp_p5", "rp_p6", "rp_p7"))]
@@ -103,9 +117,7 @@ def build() -> str:
         "vignette": [k / 256 for k in fx.KQ8],
     }
     body = json.dumps(data, separators=(",", ":"))
-    return ("// Generated by tools/komaapp/scripts/looks_data.py from tools/koma (bwrecipes " + bw.VERSION + ", selcolour "
-            + sc.VERSION + ", fx " + fx.VERSION + ", color matrix model v2). Do not edit: run the script.\n"
-            "// STATIC: read from the firmware sources and the 2.40 image; nothing here was measured on a camera.\n"
+    return ("// Generated by tools/komaapp/scripts/looks_data.py from tools/koma. Do not edit: run the script.\n"
             "export const LOOKS_DATA = " + body + ";\n")
 
 

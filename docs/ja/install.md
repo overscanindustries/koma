@@ -2,25 +2,84 @@
 
 # インストール
 
+カメラにKomaを入れる方法は、[ブラウザー](#ブラウザーで)、[アプリ](#アプリ)、[手動](manual-install.md)の3つです。
+
+用意するもの：
+
+- 充電済みのバッテリーを入れた初代GR DIGITAL（2005年）
+- カードリーダーと2GB以下のSDカード（カメラのアップデーターは、これより大きいカードを読めません）
+- リコーの2.40アップデート[`gr-240.exe`](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/exe/gr-240.exe)（[リコーのGR DIGITALファームウェアのページ](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html)から入手）。開かずにそのまま使います。中に入っている`qrflect3`ファイルも使えます
+
+| ファイル | SHA-256 |
+|---|---|
+| `gr-240.exe` | `e9257cbd89cd3f07163ef8700a9143121ecb69ecee94c1c935c7b7486fafa555` |
+| `qrflect3` | `de00e03d563fd1bdd0a2a925761b1a029993425049841119e3e83eef990c783b` |
+
+> 改造ファームウェアを書き込むと、カメラが使えなくなることがあります。アップデート中やインストール中は絶対に電源を切らず、バックアップとセットアップ用のカードは残しておいてください。
+
+## ブラウザーで
+
+パソコンのChromeかEdgeで**[Koma Setup](https://overscanindustries.github.io/koma/)**を開きます。[`koma-setup.html`](../../tools/komaset/web/koma-setup.html)をダウンロードし、ローカルファイルとして開くこともできます。選んだファイルはブラウザーの外に送られません。
+
+### 初めてのインストール
+
+1. **Install Koma**、続いて**Get started**を選びます。カメラのファームウェアバージョンの確認方法が表示されます。
+2. カードをバックアップし、リコーの`gr-240.exe`を選びます。セットアップがKomaをビルドし、カードに書き込みます。
+3. 表示されたボタンを押して、カメラのアップデートを始めます。約3分かかります。再生画面に戻るまで電源を切らないでください。戻ったら、カードを入れたまま電源を切ります。
+4. 普通に電源を入れます。Komaが自動でカメラ本体にインストールされます。完了画面は出ません。1分以上たち、カードへのアクセスが止まってから電源を切ります。
+5. カードをパソコンに戻します。セットアップがカメラの記録を確認し、バックアップを保存します。
+6. カードを入れずに電源を入れ、SETUP > KOMA VERSIONを確認します。
+
+ファームウェアが2.40より古い場合は、**Earlier than 2.40**を選びます。先にリコーのアップデートを行います。
+
+### Koma 1.0からの更新
+
+**Install Koma**、続いて**I already use Koma**を選び、そのカメラで新しく撮った未編集の写真を選びます。ページにはリコーのコードが含まれていないため、更新でもリコーのファイルが必要です。カメラのファームウェアは書き換えません。ルックと設定はそのまま残ります。
+
+カードの`GRMOD.BIN`でKomaを使っていた場合、カメラ本体のKomaよりカードのほうが優先されます。更新後、カードから削除してください。
+
+### インストール中に電源が切れたら
+
+セットアップ用のカードを保管します。`KOMABAK.BIN`は、確認済みの以前のKomaのコピーです。カードをパソコンに入れ、**The power went off**か、インストールの最初の画面の**Finish an interrupted installation**を選びます。セットアップがカードの記録とバックアップをパソコンに保存し、カードを準備し直して、インストールの続きを完了します。アプリでは、前の画面に戻ってカードをもう一度書き込みます。それまでは、2GB以下の空のカードに`KOMABAK.BIN`を`GRMOD.BIN`という名前でコピーすると、そのカードからKomaを起動できます。
+
+### 普段使うカード
+
+Komaをカメラ本体に入れると、カードにKomaのファイルは要りません。2GBを超えるカードは、クラスターサイズ16KBか32KBのFAT32にします。4KBと8KBのクラスターはカメラが受け付けません。使えない場合は、バックアップしてからカメラのSETUP > FORMAT [CARD]でフォーマットします。カードの内容は消えます。
+
+### カードに置いたまま使う
+
+**Advanced options**の**Use an SD card**を選びます。この場合、Komaが動くのはそのカードを入れたときだけです。カードは2GB以下に限ります。
+
+### 削除
+
+**Uninstall Koma**を選びます。カメラ本体からKomaを削除し、記録を確認してから、リコーのファームウェア2.40に戻します。
+
 ## アプリ
 
 アプリにはPython 3.10以降とlibusbが必要です。`koma`を実行すると`http://localhost:8765/`で開きます。終了するにはCtrl-Cを押します。メニューバーやシステムトレイに常駐させるには`koma --tray`を使います。
 
+トレイアイコンとWebカメラを使う場合は、どのシステムでも次のコマンドでインストールします。
+
+```
+pipx install "koma-gr[tray,webcam] @ https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl"
+```
+
+インストール済みのアプリを更新するには`--force`を付けます。Homebrewで入れた場合は、先に`brew uninstall koma`を実行します。
+
 ### macOS
 
 ```
-brew install overscanindustries/koma/koma
+brew install pipx libusb
+pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
 ```
-
-Webカメラ機能を使う場合は、代わりにpipxでインストールします。`brew install pipx libusb`のあと、`pipx install "koma-gr[tray,webcam]"`を実行します。
 
 ### Linux
 
 ```
-pipx install koma-gr
+pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
 ```
 
-トレイアイコンとWebカメラを使う場合は`pipx install "koma-gr[tray,webcam]"`を使います。libusbはたいてい最初から入っています。`koma doctor`で入っていないと表示されたら、インストールしてください（DebianとUbuntuでは`sudo apt install libusb-1.0-0`）。
+libusbはたいてい最初から入っています。`koma doctor`で入っていないと表示されたら、インストールしてください（DebianとUbuntuでは`sudo apt install libusb-1.0-0`）。
 
 `koma --install-udev-rule`を実行して、必要なudevルールをインストールします。管理者パスワードを求められます。手作業でインストールする場合は、次の1行を`/etc/udev/rules.d/70-koma-gr.rules`として保存します。
 
@@ -35,10 +94,10 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="05ca", ATTR{idProduct}=="2218", TAG+="uaccess
 [pipx](https://pipx.pypa.io)をインストールし（`py -m pip install --user pipx`のあと`py -m pipx ensurepath`を実行して、新しいターミナルを開きます）、次を実行します。
 
 ```
-pipx install koma-gr
+pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
 ```
 
-トレイアイコンとWebカメラを使う場合は`pipx install "koma-gr[tray,webcam]"`を使います。libusbはパッケージに含まれています。
+libusbはパッケージに含まれています。
 
 Windowsでは、カメラ用のWinUSBドライバーも必要です。パソコン1台につき1回だけ設定します。
 
@@ -54,16 +113,9 @@ Windowsでは、カメラ用のWinUSBドライバーも必要です。パソコ�
 
 `koma doctor`を実行すると、USBの依存関係とドライバーを確認できます。カメラをつないでおく必要はありません。
 
-## カメラへのKomaのインストール
+### アプリでカメラをセットアップする
 
-アプリを開き、セットアップの指示に従います。リコーの2.40アップデートファイル、充電済みのバッテリー、2GB以下のSDカード、カードリーダーが必要です。アプリは、手元のアップデートファイルからパソコン上でファームウェアをビルドします。
-
-アップデートファイルは[リコーのGR DIGITALファームウェアのページ](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html)からダウンロードします（[`gr-240.exe`](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/exe/gr-240.exe)）。中に入っている`qrflect3`ファイルも使えます。
-
-| ファイル | SHA-256 |
-|---|---|
-| `gr-240.exe` | `e9257cbd89cd3f07163ef8700a9143121ecb69ecee94c1c935c7b7486fafa555` |
-| `qrflect3` | `de00e03d563fd1bdd0a2a925761b1a029993425049841119e3e83eef990c783b` |
+アプリを開き、セットアップの指示に従います。Koma 1.0が入っているカメラでは、Settings > Update Komaを開きます。ファームウェアの書き込みは不要です。
 
 <img src="../assets/screens/setup-ricoh-file.png" alt="セットアップのPrepare cardステップ：リコーのファイルを選ぶ画面と、リコーのダウンロードページへのリンク" width="640">
 
@@ -79,10 +131,8 @@ Windowsでは、カメラ用のWinUSBドライバーも必要です。パソコ�
 
 <img src="../assets/screens/setup-writing.png" alt="セットアップのInstall Komaステップ：カメラがKomaファームウェアを書き込み中。タイマーと、電源を切らないようにという警告" width="640">
 
-改造ファームウェアを書き込むと、カメラが使えなくなることがあります。ランプが点滅している間は、カメラに触れたり電源を切ったりしないでください。
+ランプが点滅している間は、カメラに触れたり電源を切ったりしないでください。
 
 Komaをセットアップ用のカードに置いたままにするには、**On this card**を選びます。FAT32のSDHC・SDXCカードを含め、ほかのカードでもKomaを使うには、**In the camera**を選びます。どちらの場合も、カメラのアップデーターがセットアップに小容量のカードを必要とします。
 
 <img src="../assets/screens/setup-where.png" alt="セットアップのInstall Komaステップ：Komaの置き場所としてOn this cardかIn the cameraを選ぶ画面" width="640">
-
-アプリを使わないインストール、更新、削除、リコーのファームウェアへの復元は、[手動インストール](manual-install.md)を参照してください。

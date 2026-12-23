@@ -1,0 +1,44 @@
+# The browser installer at https://overscanindustries.github.io/koma/: tools/komaset/web/koma-setup.html as one page.
+# Run by hand. The page is refused unless it holds exactly the release files of flasher.json and none of Ricoh's bytes.
+name: Installer page
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test the page
+        run: python tools/komaset/web/test_flasher_bundle.py
+      - name: Check the release files and build the site
+        run: python tools/komaset/web/bundle_install.py --site _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

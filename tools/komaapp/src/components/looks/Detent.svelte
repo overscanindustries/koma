@@ -1,5 +1,5 @@
 <script>
-  // A detent scale, as on the camera's own screen: one tick per step, the look's stock value as the long tick, an
+  // A detent scale, as on the camera's own screen: one tick per step, the look's default value as the long tick, an
   // index needle, the value in the camera's words on the right. A native range input underneath: arrows step, Home and
   // End go to the ends, and the camera's option text is what a screen reader hears.
   import {opt} from '../../lib/looksWords.js';

@@ -1,13 +1,13 @@
 # Koma for the Ricoh GR DIGITAL: the `koma` command. Published as overscanindustries/homebrew-koma (Formula/koma.rb):
 #   brew install overscanindustries/koma/koma
 # Source: the koma-gr sdist on PyPI, built by packaging/koma_build.py in github.com/overscanindustries/koma.
-# Before publishing: upload the sdist, then set its url and sha256 below (the sha256 of dist/koma_gr-1.0.0.tar.gz).
+# Before publishing: upload the sdist, then set its url and sha256 below (the sha256 of dist/koma_gr-1.1.0.tar.gz).
 class Koma < Formula
   include Language::Python::Virtualenv
 
   desc "Looks, tethered shooting and webcam for the 2005 Ricoh GR DIGITAL"
   homepage "https://github.com/overscanindustries/koma"
-  url "https://files.pythonhosted.org/packages/source/k/koma-gr/koma_gr-1.0.0.tar.gz"
+  url "https://files.pythonhosted.org/packages/source/k/koma-gr/koma_gr-1.1.0.tar.gz"
   sha256 "SDIST_SHA256"
   license "MIT"
 
@@ -43,8 +43,8 @@ class Koma < Formula
     EOS
   end
 
-  # No USB: brew test runs without a camera. `koma --version` prints "Koma 1.0" for 1.0.0 (komalauncher.version_text
-  # drops a .0 patch digit), so match on major.minor; "Koma 1.0.1" still contains "Koma 1.0".
+  # No USB: brew test runs without a camera. `koma --version` prints "Koma 1.1" for 1.1.0 (komalauncher.version_text
+  # drops a .0 patch digit), so match on major.minor; "Koma 1.1.1" still contains "Koma 1.1".
   test do
     assert_match "Koma #{version.major_minor}", shell_output("#{bin}/koma --version")
   end

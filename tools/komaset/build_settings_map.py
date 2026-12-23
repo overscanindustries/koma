@@ -193,10 +193,10 @@ field(0x05c, "auto_bracket", "AUTO BRACKET", S, "enum", values=BKT, default=0, o
       persist=False, ev="commit table 0x1bd42b (cursor 1..5 -> 0,3,1,2,4); validator 0x6e164 (no WB-BKT in B&W, "
                         "none in RAW); 0x3d4a4 zeroes it at every boot")
 field(0x05d, "adj_btn_set2", "ADJ BTN. SET.2", "key_custom", "enum", values=ADJ, default=11, order=22,
-      section="ADJ lever", conf="HW", ev="SETUP commit 0x6c4bc table 0x1beebf; 0x3d4a4 default 11 (WHT.BAL.)")
+      section="ADJ. dial", conf="HW", ev="SETUP commit 0x6c4bc table 0x1beebf; 0x3d4a4 default 11 (WHT.BAL.)")
 field(0x05e, "adj_state", "ADJ STATE", "internal", "u8", rng=(0, 4), persist=False, ui="hidden",
       ev="ADJ handler 0x767b4..0x7ed00 state; 0x3d4a4 zeroes it at every boot", conf="STATIC",
-      help="Working state of the ADJ lever; reset at power-on.")
+      help="Working state of the ADJ. dial; reset at power-on.")
 excl(0x05e, 1, "Transient ADJ state, reset at boot.")
 field(0x05f, "legacy_05f", "LEGACY 0x05F", "internal", "u8", rng=(0, 2), ui="hidden", conf="STATIC",
       ev="0x6e218 clamps 0..2 but returns RAM 0x1bef75 instead", help="Unused stored copy of a 1.x item.")
@@ -314,7 +314,7 @@ for o, n in [(0x0ac, "paper_size"), (0x0b0, "pb_0b0"), (0x0b4, "layout"), (0x0b8
     field(o, "print_" + n, "PRINT " + n.upper().replace("_", " "), "playback", "u32", size=4,
           rng=(0, 0xffffffff), ui="hidden", conf="I", ev=PB, help="Direct-print setting remembered for a printer.")
 field(0x0c4, "adj_btn_set1", "ADJ BTN. SET.1", "key_custom", "enum", values=ADJ, default=10, order=21,
-      section="ADJ lever", conf="HW", ev="SETUP commit 0x6c4bc table 0x1beeb2; 0x3d4a4 default 10 (EXPO.CMP); main = 4")
+      section="ADJ. dial", conf="HW", ev="SETUP commit 0x6c4bc table 0x1beeb2; 0x3d4a4 default 10 (EXPO.CMP); main = 4")
 field(0x0c5, "manual_shutter", "SHUTTER SPEED (M/A)", S, "u8", rng=(0, 42), default=16, section="Exposure",
       ev="0x6f420/0x6f42c (clamp 0x2a; 0x22..0x2a = long exposures, 0x6f99c); 0x3d4a4 0 -> 16", conf="STATIC")
 field(0x0c6, "manual_aperture", "APERTURE (M/A)", S, "u8", rng=(0, 12), default=1, section="Exposure",
@@ -450,7 +450,7 @@ excl(0x16c, 8, "My Settings manual WB gains (sensor-specific).")
 field(0x18c, "dial_direction", "DIAL DIRECTION", "key_custom", "enum", values={0: "LEFT", 1: "RIGHT"}, default=0,
       order=4, section="Buttons", conf="HW", ev="SETUP commit table 0x1beef9; marker group 0x18f (2.01)")
 field(0x18d, "adj_shtr_btn_set", "ADJ SHTR BTN SET", "key_custom", "enum", values={0: "ON", 1: "OFF"}, default=1,
-      order=25, section="ADJ lever", conf="HW", ev="SETUP commit table 0x1beeff (cursor default 2)")
+      order=25, section="ADJ. dial", conf="HW", ev="SETUP commit table 0x1beeff (cursor default 2)")
 field(0x18e, "synchro_monitor", "SYNCHRO. MONITOR", "setup", "enum", values={0: "ON", 1: "OFF"}, default=0, order=5,
       section="Display", conf="HW", ev="SETUP commit table 0x1beefc; 0x72a82")
 field(0x18f, "marker_201", "MARKER 'U' (2.01 GROUP)", "internal", "u8", rng=(0, 255), ui="hidden", conf="HW",
@@ -458,9 +458,9 @@ field(0x18f, "marker_201", "MARKER 'U' (2.01 GROUP)", "internal", "u8", rng=(0, 
 field(0x190, "marker_201_aa", "MARKER 0xAA (2.01 GROUP)", "internal", "u8", rng=(0, 255), ui="hidden", conf="HW",
       ev="0x3d4a4 pairs it with 0x18f", help="Version marker.")
 field(0x191, "adj_btn_set3", "ADJ BTN. SET.3", "key_custom", "enum", values=ADJ, default=5, order=23,
-      section="ADJ lever", conf="HW", ev="SETUP commit table 0x1beecc; 0x3d4a4 default 5 (ISO)")
+      section="ADJ. dial", conf="HW", ev="SETUP commit table 0x1beecc; 0x3d4a4 default 5 (ISO)")
 field(0x192, "adj_btn_set4", "ADJ BTN. SET.4", "key_custom", "enum", values=ADJ, default=0, order=24,
-      section="ADJ lever", conf="HW", ev="SETUP commit table 0x1beed9; 0x3d4a4 default 0 (OFF)")
+      section="ADJ. dial", conf="HW", ev="SETUP commit table 0x1beed9; 0x3d4a4 default 0 (OFF)")
 field(0x193, "raw_jpeg_setting", "RAW/JPEG SETTING", "setup", "enum", values={0: "FINE", 1: "NORMAL", 2: "N640"},
       default=0, order=28, section="Shooting", conf="HW", ev="SETUP commit table 0x1bef02")
 field(0x194, "cl_bkt_bw_te", "CL-BKT B&W (TE)", "setup", "enum", values={0: "ON", 1: "OFF"}, default=0, order=29,
@@ -519,34 +519,34 @@ field(0x8b0, "koma_magic", "KOMA MAGIC", K, "bytes", size=4, ui="hidden", ev=KEV
 field(0x8b4, "koma_version", "KOMA SETTINGS VERSION", K, "u8", rng=(0, 255), ui="hidden", ev=KEV, conf="STATIC",
       help="Layout version of the Koma settings (1).")
 for o, n, l, vals, dflt, sec, src in [
-        (0x8b5, "snap_dist", "SNAP DIST", ["1M", "1.5M", "2M", "2.5M", "5M", "INF"], 3, "Focus",
+        (0x8b5, "snap_dist", "SNAP FOCUS DIST.", ["1M", "1.5M", "2M", "2.5M", "5M", "INF"], 3, "Focus",
          "snapdist.py"),
-        (0x8b6, "full_snap", "FULL SNAP", ["OFF", "ON"], 0, "Focus",
+        (0x8b6, "full_snap", "FULL PRESS SNAP", ["OFF", "ON"], 0, "Focus",
          "fullpress.py"),
-        (0x8b7, "auto_iso_max", "AUTO-ISO MAX", ["STOCK", "200", "400", "800", "1600"], 0, "Exposure",
+        (0x8b7, "auto_iso_max", "AUTO-ISO MAX", ["DEFAULT", "200", "400", "800", "1600"], 0, "Exposure",
          "autoiso.py"),
-        (0x8b8, "auto_iso_slow_shutter", "SLOW SHUTTER", ["STOCK", "1/250", "1/125", "1/60", "1/30", "1/15", "1/8",
-                                                           "1/4", "1/2"], 0, "Exposure",
+        (0x8b8, "auto_iso_slow_shutter", "MIN. SHUTTER", ["DEFAULT", "1/250", "1/125", "1/60", "1/30", "1/15", "1/8",
+                                                            "1/4", "1/2"], 0, "Exposure",
          "autoiso.py"),
-        (0x8b9, "highlight_alert", "HIGHLIGHT ALRT", ["OFF", "ON"], 0, "Display",
+        (0x8b9, "highlight_alert", "HIGHLIGHT ALERT", ["OFF", "ON"], 0, "Display",
          "hlalert.py"),
-        (0x8ba, "long_exp_limit", "LONG EXP LIMIT", ["180S", "240S"], 0, "Exposure",
+        (0x8ba, "long_exp_limit", "LONG EXP. LIMIT", ["180S", "240S"], 0, "Exposure",
          "longexp.py")]:
     field(o, n, l, K, "enum", values=dict(enumerate(vals)), default=dflt, order=o - 0x8b4, section=sec,
           ev="tools/koma/features/%s ROWS (byte %s, default %d)" % (src, "0x1b%03x" % o, dflt), conf="STATIC")
 field(0x8bb, "menu_layout", "MENU LAYOUT", K, "enum", values={0: "5-TAB", 1: "STOCK + KOMA", 2: "GR II"}, order=7,
       section="System", conf="I", ev="docs/koma/SETTINGS-EXTERNAL.md proposal")
-field(0x8bc, "koma_features", "KOMA FEATURES", K, "enum", values={0: "FULL", 1: "ESSENTIALS"}, order=8,
+field(0x8bc, "koma_features", "KOMA FEATURES", K, "enum", values={0: "FULL", 1: "ESSENTIAL"}, order=8,
       section="System", conf="I", ev="docs/koma/SETTINGS-EXTERNAL.md proposal")
 SIO = "tools/koma/features/settingsio.py; analysis/settings-io/README.md"
-field(0x8bd, "save_to_card", "SAVE TO CARD", K, "enum", values={0: "NO", 1: "YES", 2: "SAVED", 3: "FAILED"},
-      body=True, ui="hidden", conf="EMU", ev=SIO + " (row byte 0x1b8bd; on_change writes /ATA1/PARAM.DAT; reset to 0 at boot)",
+field(0x8bd, "save_to_card", "BACK UP TO SD", K, "enum", values={0: "NO", 1: "YES"},
+      body=True, ui="hidden", conf="EMU", ev=SIO + " (row byte 0x1b8bd; on_change writes /ATA1/PARAM.SAV; reset to 0 at boot)",
       help="An on-camera action that writes the settings to the card. Not edited here; it resets to NO at every boot.")
 field(0x8be, "stallfix_flags", "STALL FIX FLAGS", K, "u8", rng=(0, 255), body=True, ui="hidden", conf="STATIC",
       ev="tools/koma/features/stallfix.py (FLAGS 0x1b8be; high nibble 0xA = valid, low nibble = fix mask: 1 a201 no-op, "
          "2 no auto-retract timer, 4 LCD-mutex leak guard, 8 panel on at arm; any other value = default 0xd)",
       help="Diagnostic switches for the tether stall fixes. Set over USB with -KSET 2238,<value> (173 = default, 160 = all off).")
-field(0x8bf, "focus_peaking", "PEAKING", K, "enum", values={0: "OFF", 1: "RED", 2: "YELLOW"}, default=0, order=23,
+field(0x8bf, "focus_peaking", "FOCUS PEAKING", K, "enum", values={0: "OFF", 1: "RED", 2: "YELLOW"}, default=0, order=23,
       section="Display", conf="EMU",
       ev="tools/koma/features/peaking.py ROWS (byte 0x1b8bf, default 0); read once per live-view frame by the VD-task "
          "hook 0x95af4 (analysis/peaking/map-additions.json)",
@@ -562,27 +562,42 @@ field(0x8d5, "settingsio_tag", "FIRMWARE TAG", K, "bytes", size=7, body=True, ui
 field(0x8dc, "settingsio_status", "LAST IMPORT", K, "enum", values={0: "NONE", 1: "OK", 2: "BAD", 3: "OK, tag differed"}, body=True,
       ui="hidden", conf="EMU", ev=SIO + " (0x1b8dc, set on each PARAM.DAT import attempt)",
       help="Whether the last settings file from the card was accepted.")
+field(0x8dd, "settingsio_save_status", "LAST BACKUP", K, "enum", values={0: "NONE", 2: "SAVED", 3: "FAILED"}, body=True,
+      ui="hidden", conf="EMU", ev="tools/koma/features/settingsio_menu.py STATUS_BYTE",
+      help="Whether the last backup to the card completed. Written from Koma 1.1.")
+field(0x8de, "settingsio_marker_error", "RESULT FILE ERROR", K, "enum", values={0: "NO", 1: "YES"}, body=True, ui="hidden",
+      conf="EMU", ev=SIO, help="The camera could not write or clear PARAM.OK / PARAM.BAD. LAST IMPORT has the result. Written from Koma 1.1.")
 field(0x8e0, "clockkeep_decision", "CLOCK KEEPER DECISION", K, "bytes", size=4, body=True, ui="hidden", conf="EMU",
       ev="tools/koma/features/clockkeep.py (RESULT 0x1b8e0: 'C', decision, flags, file state; written at each boot)",
       help="What the clock keeper did at the last power-on. Diagnostic; not edited here.")
-excl(0x8bd, 1, "SAVE TO CARD action state of this body's menu; never imported (the camera keeps it, the init resets it each boot).")
-excl(0x8d0, 48, "Settings-io sub-header (KSIO magic, version, firmware tag, last-import status), the clock keeper's decision word 0x8e0..0x8e3 and the reserve: "
+excl(0x8ca, 2, "SAVE TO CUSTOM and RESET TO DEFAULT requests: one-shot actions, never copied between blocks.")
+excl(0x8bd, 1, "BACK UP TO SD action state of this body's menu; never imported (the camera keeps it, the init resets it each boot).")
+excl(0x8d0, 48, "Settings-io sub-header (KSIO magic, version, firmware tag, import and backup status), the clock keeper's decision word 0x8e0..0x8e3 and the reserve: "
                 "describes the body, not the user's settings.")
 sys.path.insert(0, str(HERE.parent))
 try:
     from koma.features import bwrecipes as B          # noqa: E402
     BROWS = [(r["byte"] - 0x1b000, r["id"], r["label"], r["options"], r["default"], r.get("variants")) for r in B.ROWS]
     NREC, REC, RECLEN = B.N, B.REC - 0x1b000, B.RECLEN
-    NALL, STDREC, AJM = B.NALL, B.STDREC - 0x1b000, B.AJM - 0x1b000
 except Exception as e:                                  # pragma: no cover - fallback keeps the map buildable
     raise SystemExit("cannot import tools/koma/features/bwrecipes.py: %s" % e)
+NALL = NREC + 1                                         # with Koma 1.0's STANDARD, id 21
+NAMES = [r["name"] for r in B.RECIPES[:NREC]]
+ROW_LABEL = {"rcp_active": "IMAGE CONTROL", "rp_reset": "RESET TO DEFAULT"}
 for i, (o, rid, l, opts, dflt, var) in enumerate(BROWS):
+    if o == 0x8ce:                                      # the ADJ. dial row: its values depend on the look layout
+        continue
     ev = "tools/koma/features/bwrecipes.py ROWS id %s (byte 0x1b%03x)" % (rid, o)
     if var:
         ev += "; label/options vary with the active look's type (selector 0x1b908): " + "; ".join(
             "%s=%s" % (a[0], "/".join(a[1])) for a in var["alts"])
-    field(o, "recipe_" + rid, l, K, "enum", values=dict(enumerate(opts)), default=dflt, order=9 + i,
+    if rid == "rcp_active":
+        opts = ["STANDARD", *NAMES, "STANDARD (1.0)"]
+    field(o, "recipe_" + rid, ROW_LABEL.get(rid, l), K, "enum", values=dict(enumerate(opts)), default=dflt, order=9 + i,
+          ui="hidden" if rid in ("rp_save", "rp_reset") else None,
           section="Look" if rid == "rcp_active" else "Edit look", ev=ev, conf="STATIC")
+field(0x8ce, "recipe_rp_adjlever", "ADJ. DIAL", K, "u8", rng=(0, 1), ui="hidden", conf="STATIC",
+      ev="Koma 1.0: bwrecipes.py ROWS, 0 ON, 1 OFF. Koma 1.1: lookpicker.py ROW, 0 OFF, 1 ON (komaset.py look_layout)")
 ST = 0x900
 RH = "tools/koma/features/bwrecipes.py 'RCP6' store header at 0x1b900"
 field(ST, "rcp6_magic", "LOOK STORE MAGIC", "recipe", "bytes", size=4, ui="hidden", ev=RH + " (+0 'RCP6')",
@@ -596,19 +611,22 @@ for k, n, l, rng in [(4, "version", "STORE VERSION", (0, 255)), (5, "edit_owner"
           help="Look store header field, rewritten by Koma.")
 field(ST + 14, "rcp6_pad", "STORE HEADER PAD", "recipe", "bytes", size=2, ui="hidden", conf="STATIC",
       ev=RH + " (+14..15 = 0)", help="Padding.")
-for i in range(NALL):                                   # Look IA: STANDARD is look 21, its record at STDREC
-    nm = B.ALL[i]["name"]
-    field(REC + RECLEN * i if i < NREC else STDREC, "recipe_record_%02d" % (i + 1), "LOOK %d %s" % (i + 1, nm),
-          "recipe", "bytes", size=RECLEN, ev="bwrecipes.py records: p0..p8, kind, 0xa5, xor(bytes 0..9)^0x5a"
-          + ("" if i < NREC else " (STANDARD: 0x1ba1c, after the FX table)"), conf="STATIC",
+for i in range(NREC):
+    nm = NAMES[i]
+    field(REC + RECLEN * i, "recipe_record_%02d" % (i + 1), "LOOK %d %s" % (i + 1, nm),
+          "recipe", "bytes", size=RECLEN, ev="bwrecipes.py records: p0..p8, kind, 0xa5, xor(bytes 0..9)^0x5a", conf="STATIC",
           order=i + 1, help="Stored parameters of the look %s." % nm)
 field(REC + RECLEN * NREC, "recipe_fx_table", "LOOK FX TABLE", "recipe", "bytes", size=NALL, conf="STATIC",
-      ev="bwrecipes.py FX table at 0x1ba00: one byte per look (id 1..21; STANDARD's at 0x1ba14), "
+      ev="bwrecipes.py FX table at 0x1ba00: one byte per look (id 1..20; 0x1ba14: Koma 1.0's STANDARD), "
          "0x50 | grain | vignette << 2", order=NALL + 1)
-field(AJM, "look_adj_lever_mask", "ADJ LEVER LOOKS", "recipe", "bytes", size=4, conf="STATIC",
-      ev="bwrecipes.py ADJ LEVER mask at 0x1ba18: bits 0..23 = look id - 1 (little-endian), then m0^m1^m2^0x5a; "
-         "a bad check byte reads as the default (STANDARD, MONO, HARD MONO, HICON B&W, SHINJUKU, POSITIVE, CUSTOM 1)",
+field(0xa18, "look_adj_lever_mask", "ADJ. DIAL LOOKS", "recipe", "bytes", size=4, ui="hidden", conf="STATIC",
+      ev="mask at 0x1ba18: bits 0..20 = look id - 1, bit 20 = STANDARD (little-endian), then m0^m1^m2^0x5a; a bad "
+         "check byte reads as the default (STANDARD, MONO, HARD MONO, HICON B&W, SHINJUKU, POSITIVE, CUSTOM 1)",
       order=NALL + 2)
+field(0xa1c, "recipe_record_21", "LOOK 21 STANDARD (1.0)", "recipe", "bytes", size=RECLEN, ui="hidden", conf="STATIC",
+      order=NALL + 3, ev="Koma 1.0's record of STANDARD, laid out like the others; Koma 1.1 leaves it unread")
+field(0xa38, "my_settings_looks", "MY SETTINGS LOOKS", "recipe", "bytes", size=8, ui="hidden", conf="STATIC", order=NALL + 4,
+      ev="Koma 1.1, mysettings.py SLOTS: per slot the look id, its complement, IMG SET, 0x4b")
 
 field(0xffc, "checksum", "CHECKSUM", "internal", "u32", size=4, rng=(0, 0xffffffff), ui="hidden", conf="HW",
       ev="0x3d9b8 sums big-endian u16 words over 0x000..0xffb into a u32; 0x4949c stores it with str (32-bit) at "
@@ -651,12 +669,12 @@ HELP = {
     "focus": "How the camera focuses: autofocus over the frame or on a spot, manual focus, a fixed close SNAP distance, or infinity for distant scenes.",
     "iso": "How sensitive the camera is to light. AUTO lets the camera choose. Higher numbers let you shoot in dimmer light at faster shutter speeds, with more noise.",
     "auto_bracket": "Takes three pictures in a row with slightly different exposure, white balance or color, so you can pick the best one. It returns to OFF when the camera starts.",
-    "adj_btn_set1": "The first setting the ADJ lever offers for quick changes. Assign the setting you change most often, or OFF to leave the slot empty.",
-    "adj_btn_set2": "The second setting the ADJ lever offers for quick changes. Assign it a setting you change often, or OFF to leave the slot empty.",
-    "adj_btn_set3": "The third setting the ADJ lever offers for quick changes. Assign it a setting you change often, or OFF to leave the slot empty.",
-    "adj_btn_set4": "The fourth setting the ADJ lever offers for quick changes. Assign it a setting you change often, or OFF to leave the slot empty.",
-    "adj_shtr_btn_set": "With ON, half-pressing the shutter button confirms a change made with the ADJ lever or the zoom lever, so you can go straight on to shoot.",
-    "dial_direction": "Which way you turn the up-down dial and ADJ lever to raise a value.",
+    "adj_btn_set1": "The first setting the ADJ. dial offers for quick changes. Assign the setting you change most often, or OFF to leave the slot empty.",
+    "adj_btn_set2": "The second setting the ADJ. dial offers for quick changes. Assign it a setting you change often, or OFF to leave the slot empty.",
+    "adj_btn_set3": "The third setting the ADJ. dial offers for quick changes. Assign it a setting you change often, or OFF to leave the slot empty.",
+    "adj_btn_set4": "The fourth setting the ADJ. dial offers for quick changes. Assign it a setting you change often, or OFF to leave the slot empty.",
+    "adj_shtr_btn_set": "With ON, half-pressing the shutter button confirms a change made with the ADJ. dial or the zoom lever, so you can go straight on to shoot.",
+    "dial_direction": "Which way you turn the up-down dial and ADJ. dial to raise a value.",
     "beep_sound": "Which actions make a beep: everything, or only the shutter. Muting the volume in VOL. SETTINGS silences it too.",
     "video_out_mode": "The TV standard used for the video cable: NTSC or PAL. Match it to your TV.",
     "lcd_confirm": "How long the picture you just took stays on the screen. OFF skips the instant review.",
@@ -699,13 +717,13 @@ HELP = {
     # Koma features
     "snap_dist": "The distance the camera focuses at in SNAP focus. Pick the distance you usually shoot street subjects from.",
     "full_snap": "With ON, a quick full press of the shutter focuses at the SNAP distance and shoots at once, instead of waiting for autofocus.",
-    "auto_iso_max": "The highest ISO that AUTO ISO may choose. STOCK keeps the camera's own limit.",
-    "auto_iso_slow_shutter": "The slowest shutter speed AUTO ISO accepts before it raises the ISO instead. STOCK keeps the camera's own choice.",
+    "auto_iso_max": "The highest ISO that AUTO ISO may choose. DEFAULT keeps the camera's own limit.",
+    "auto_iso_slow_shutter": "The slowest shutter speed AUTO ISO accepts before it raises the ISO instead. DEFAULT keeps the camera's own choice.",
     "highlight_alert": "Blinks the parts of the picture that are blown out, so you can lower the exposure.",
     "long_exp_limit": "The longest exposure allowed in M mode: the stock 180 seconds, or 240 seconds.",
-    "menu_layout": "How the MENU button is organised: Koma's five tabs, the stock menu with Koma rows added, or a layout modelled on the GR II.",
-    "koma_features": "FULL turns on every Koma feature. ESSENTIALS keeps only SDHC card support and small quality-of-life fixes.",
-    "recipe_rcp_active": "The look applied to your next pictures (on the camera: IMG SET). OFF uses the camera's own IMG SET value.",
+    "menu_layout": "The menu layout on Koma 1.0. Later versions have one menu and ignore this.",
+    "koma_features": "FULL turns on every Koma feature. ESSENTIAL keeps the menus, large-card support, settings backup, remote control and live view, and turns off the looks and shooting features after a restart.",
+    "recipe_rcp_active": "The look for your next pictures. STANDARD is the camera's own NORMAL setting.",
     "recipe_rp_curve": "The basic tone curve of the look you are editing.",
     "recipe_rp_contrast": "Overall contrast of the look you are editing.",
     "recipe_rp_key": "Makes the look you are editing lighter (high key) or darker (low key) overall.",
@@ -719,9 +737,11 @@ HELP = {
     "recipe_rp_reset": "Choose YES to put the look you are editing back to its original values, then it returns to NO.",
     "recipe_rp_grain": "Adds film-like grain to the look you are editing.",
     "recipe_rp_vig": "Darkens the corners of the look you are editing, like an old lens.",
-    "recipe_rp_adjlever": "ON: the ADJ lever steps through the look you are editing. OFF: the look stays in the IMG SET list only.",
+    "recipe_rp_adjlever": "Whether the ADJ. dial steps through the look you are editing. Edited on the Looks page.",
     "recipe_fx_table": "The grain and vignette amounts stored for each look. Edited through the look rows.",
-    "look_adj_lever_mask": "Which looks the ADJ lever steps through. Edited through ADJ LEVER of each look.",
+    "look_adj_lever_mask": "Which looks the ADJ. dial steps through. Edited on the Looks page.",
+    "recipe_record_21": "STANDARD's own values on Koma 1.0. Later versions do not use them.",
+    "my_settings_looks": "The look each MY SETTINGS slot recalls.",
 }
 LABEL = {"scene_flash_a": "FLASH (TEXT SCENE)", "manual_shutter": "SHUTTER SPEED", "manual_aperture": "APERTURE"}
 SET_TEXT = {"my1": "Saved as part of MY SETTINGS 1.", "my2": "Saved as part of MY SETTINGS 2."}
@@ -771,7 +791,7 @@ def build():
             f["help"] = "The stored values of the look %s. Edited through the look rows, not by hand." % \
                 f["label"].split(" ", 2)[2]
             f["section"] = "Look store"
-        if f["name"] in ("recipe_fx_table", "look_adj_lever_mask"):
+        if f["name"] in ("recipe_fx_table", "look_adj_lever_mask", "recipe_record_21", "my_settings_looks"):
             f["section"] = "Look store"
     byname = {f["name"]: f for f in F}
     n = 0
@@ -802,7 +822,7 @@ def build():
                          "note": "sum of big-endian u16 words over bytes 0..4091, stored as a big-endian u32 at "
                                  "4092 (0x3d9b8, 0x4949c); HW-verified on the main camera block"},
             "byte_order": "big-endian (ARM BE core); u16/u32 fields are big-endian",
-            "generated": "2026-11-07",
+            "generated": "2026-12-22",
             "coverage": {"mapped_bytes": len(used), "total_bytes": 4096}}
     return {"meta": meta, "fields": F, "exclude_on_merge": X}
 

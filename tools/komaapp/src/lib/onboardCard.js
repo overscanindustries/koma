@@ -57,7 +57,7 @@ function sha256Js(msg) {
 const UPDATE_NAME = /^QRFLECT\d$/;
 // What a GR DIGITAL card's top level holds besides DCIM: the camera's and Koma's own files, and what macOS and Windows
 // add to any removable volume.
-const KNOWN = /^(DCIM|MISC|GRMOD\.(BIN|OFF)|KOMAPKG\.BIN|KOMA(LOG|DIAG|TRC|TIME|RM|LS)\.TXT|IRODUMP\.TXT|IROMINST\.TXT|WIDEFS\.TXT|SDPROBE\.TXT|PARAM\.(CUR|DAT|OK|BAD)|QRFLECT\d|SYSTEM VOLUME INFORMATION)$/;
+const KNOWN = /^(DCIM|MISC|GRMOD\.(BIN|OFF)|KOMA(PKG|BAK)\.BIN|KOMABAK\d*\.OLD|KOMA(LOG|DIAG|TRC|TIME|BATT|RM|LS|ID)\.TXT|IRODUMP\.TXT|IROMINST\.TXT|WIDEFS\.TXT|SDPROBE\.TXT|PARAM\.(CUR|DAT|OK|BAD)|QRFLECT\d|SYSTEM VOLUME INFORMATION)$/;
 
 // The top level of a chosen folder: names (upper case), whether it holds DCIM, and the problems for this job.
 // job.flash: an update file goes on this card (Install Koma, Return to official firmware).
@@ -99,11 +99,37 @@ async function findName(dir, want) {
 }
 
 // job.check: {name, test(text or null) -> null when good, else why}: a file the camera wrote, read before anything is
-// changed (the /IROM installer's IRODUMP.TXT). A refusal stops the job with nothing written.
+// changed (the installer's IROMINST.TXT). A refusal stops the job with nothing written.
 function checked(job, text) {
   if (!job.check) return;
   const why = job.check.test(text);
   if (why) throw Object.assign(new Error(why), {stage: 'check', why});
+}
+
+// An interrupted run of the installer (job.retry = the SHA-256 of the earlier releases). The installer proves an unfinished
+// copy inside the camera from KOMABAK.BIN, so a complete one stays; any other, and one the installer refused, is renamed KOMABAK.OLD. The old
+// report is removed (job.remove): the installer does nothing beside it. Copies of both go to the computer, but a browser can
+// block a download unseen, so a backup is never deleted. Returns the names to remove.
+async function rescue(dir, job) {
+  if (!job.retry) return [];
+  const read = async name => {
+    const real = await findName(dir, name);
+    return real ? new Uint8Array(await (await (await dir.getFileHandle(real)).getFile()).arrayBuffer()) : null;
+  };
+  const report = await read('IROMINST.TXT'), backup = await read('KOMABAK.BIN');
+  if (report && report.length) await download(report, 'IROMINST.TXT');
+  if (!backup) return [];
+  await download(backup, 'KOMABAK.BIN');
+  const refused = !!report && /^result=backup_fail\s*$/m.test(new TextDecoder().decode(report));
+  if (!refused && job.retry.includes(await sha256(backup))) return [];
+  let old = 'KOMABAK.OLD';
+  for (let n = 1; await findName(dir, old); n++) old = 'KOMABAK' + n + '.OLD';
+  const w = await (await dir.getFileHandle(old, {create: true})).createWritable();
+  await w.write(backup);
+  await w.close();
+  const copy = await read(old);
+  if (await sha256(copy) !== await sha256(backup)) throw new Error('backup copy differs');
+  return ['KOMABAK.BIN'];
 }
 
 // Write the job to the chosen card folder, then read every file back. onPhase('write' | 'verify').
@@ -120,7 +146,13 @@ export async function writeCard(dir, job, onPhase = () => {}) {
   onPhase('write');
   const removed = [];
   try {
-    for (const name of job.remove) {
+    const extra = await rescue(dir, job);
+    // with job.retry the program (the last file) comes off first and goes on last: without it the card does nothing
+    if (job.retry) for (const f of [...job.files].reverse()) {
+      const real = await findName(dir, f.name);
+      if (real) await dir.removeEntry(real);
+    }
+    for (const name of [...job.remove, ...extra]) {
       const real = await findName(dir, name);
       if (real) { await dir.removeEntry(real); removed.push(name); }
     }

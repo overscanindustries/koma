@@ -8,13 +8,14 @@
   python3 tools/komaset/komaset.py check PARAM.bin
   python3 tools/komaset/komaset.py info
 
-Any block file is accepted by any command, whatever its name (PARAM.CUR, PARAM.SAV from SAVE TO CARD, PARAM.DAT).
+Any block file is accepted by any command, whatever its name (PARAM.CUR, PARAM.SAV from BACK UP TO SD, PARAM.DAT).
 Stdlib only. Reads inputs, writes only the -o output. See tools/komaset/README.md.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -30,6 +31,19 @@ class MapError(Exception):
 
 def _int(v):
     return int(v, 0) if isinstance(v, str) else int(v)
+
+
+# Labels that earlier dumps used and the map no longer has; apply still reads them.
+OLD_LABELS = {
+    "save_to_card": {"SAVE": 1, "SAVED": 2, "FAILED": 3},
+    "recipe_rcp_active": {"OFF": 0},
+    "koma_features": {"ESSENTIALS": 1},
+    "auto_iso_max": {"STOCK": 0},
+    "auto_iso_slow_shutter": {"STOCK": 0},
+    "recipe_rp_adjlever": {"ON": 0, "OFF": 1},
+}
+# Fields of earlier dumps that the map no longer names.
+OLD_FIELDS = [{"name": "rcp6_select_colour", "offset": 0x909, "type": "u8", "range": [0, 6]}]
 
 
 class Field:
@@ -91,7 +105,10 @@ class Field:
             if len(b) != self.size:
                 raise ValueError(f"need {self.size} bytes, got {len(b)}")
             return b
-        if self.type == "enum":
+        old = OLD_LABELS.get(self.name, {})
+        if t.upper() in old and t.upper() not in self.rev_values:
+            v = old[t.upper()]
+        elif self.type == "enum":
             if t.upper() in self.rev_values:
                 v = self.rev_values[t.upper()]
             else:
@@ -164,6 +181,8 @@ class Map:
             if f.name in self.by_name:
                 raise MapError(f"duplicate field name {f.name}")
             self.by_name[f.name] = f
+        for old in OLD_FIELDS:
+            self.by_name.setdefault(old["name"], Field(old))
         self.exclude = [(_int(e["offset"]), int(e.get("size", 1)), e.get("reason", ""))
                         for e in d.get("exclude_on_merge", [])]
 
@@ -228,6 +247,72 @@ def ksio_tag(blk):
     if bytes(blk[KSIO_OFF:KSIO_OFF + 4]) == KSIO_MAGIC:
         return bytes(blk[KSIO_TAG_OFF:KSIO_TAG_OFF + KSIO_TAG_LEN]).decode("latin1")
     return None
+
+
+# ---- look store layout ------------------------------------------------------
+# Koma 1.0 and 1.1 share the look store: the 'RCP6' header (0x900), the 20 records (0x910), their FX bytes
+# (0xa00..0xa13), the active id (0x8c0) and the list of looks on the ADJ. dial (0xa18: 21 bits, bit id - 1 with STANDARD
+# as 21, then the check byte m0 ^ m1 ^ m2 ^ 0x5a). They differ in STANDARD and in two smaller places:
+#   LOOKS_10: STANDARD is id 21, with an FX byte at 0xa14 and a record at 0xa1c..0xa27; the row 0x8ce is 0 ON, 1 OFF.
+#   LOOKS_11: STANDARD is id 0 with IMG SET NORMAL and has no values (1.0's stay in place, unread); the row 0x8ce is
+#             0 OFF, 1 ON; the looks saved with MY SETTINGS are at 0xa38..0xa3f.
+# Nothing in the header says which one a block uses. The camera writes its package's release tag into the KSIO sub-header
+# at every start, and that names it. tools/komaapp/src/lib/lookLayout.js holds the same rule for the app.
+
+LOOKS_10, LOOKS_11 = "1.0", "1.1"
+_LAYOUT_OF = {"1.0": LOOKS_10, "1.1": LOOKS_11}   # a release missing here is unknown: its looks are never written
+STD_10 = 21
+ADJ_DEFAULT_IDS = (0, 1, 2, 3, 4, 12, 18)  # as Koma 1.1 numbers looks (0 = STANDARD)
+IMGSET_OFF, ACT_OFF, ADJ_ROW_OFF, MASK_OFF = 0x030, 0x8C0, 0x8CE, 0xA18
+STD_10_BYTES = ((0xA14, 0xA18), (0xA1C, 0xA28))
+MY_LOOKS_BYTES = (0xA38, 0xA40)
+
+
+def look_layout(blk):
+    """LOOKS_10, LOOKS_11, or None: no look store, or a release this one does not know (builds before 1.0 too)."""
+    if bytes(blk[0x900:0x905]) != b"RCP6\x06" or blk[0x907] != 20:
+        return None
+    m = re.fullmatch(r"\d{3}K(\d+\.\d+)", (ksio_tag(blk) or "").rstrip("\0 "))
+    return _LAYOUT_OF.get(m.group(1)) if m else None
+
+
+def recipe_layout(blk):
+    """What must be equal before look bytes may move from one block to another: the store's magic, version and record
+    count (0x905, 0x906 and 0x908.. change while the camera runs) and the layout above, or the tag when the layout is
+    unknown. None without a store."""
+    if bytes(blk[0x900:0x903]) != b"RCP":
+        return None
+    return bytes(blk[0x900:0x905]) + bytes(blk[0x907:0x908]), look_layout(blk) or ksio_tag(blk)
+
+
+def adj_choices(blk):
+    """The set of look ids on the ADJ. dial, numbered as Koma 1.1 does (0 = STANDARD)."""
+    m = blk[MASK_OFF:MASK_OFF + 4]
+    if m[0] ^ m[1] ^ m[2] ^ 0x5A != m[3]:
+        return set(ADJ_DEFAULT_IDS)
+    bits = m[0] | m[1] << 8 | m[2] << 16
+    return {k % STD_10 for k in range(1, STD_10 + 1) if bits >> (k - 1) & 1}
+
+
+def convert_looks(target, source):
+    """The source block with its looks in the target's layout, or an unchanged copy when both use the same one. Looks,
+    their FX, the look in use and the ADJ. dial list carry over. STANDARD's own values mean something only in LOOKS_10,
+    so the target keeps its bytes. The looks saved with MY SETTINGS exist only in LOOKS_11: going there they are cleared,
+    because the settings they belong to come from the source."""
+    out = bytearray(source)
+    to, frm = look_layout(target), look_layout(source)
+    if to is None or frm is None or to == frm:
+        return out
+    for lo, hi in STD_10_BYTES + (MY_LOOKS_BYTES,):
+        out[lo:hi] = target[lo:hi]
+    if to == LOOKS_11:
+        if out[ACT_OFF] >= STD_10:
+            out[ACT_OFF], out[IMGSET_OFF] = 0, 1
+        lo, hi = MY_LOOKS_BYTES
+        out[lo:hi] = bytes(hi - lo)
+    on = out[ACT_OFF] % STD_10 in adj_choices(source)
+    out[ADJ_ROW_OFF] = int(on if to == LOOKS_11 else not on)
+    return out
 
 
 def tag_problem(tgt, src):
@@ -416,6 +501,13 @@ def cmd_merge(args):
     for nm, blk in (("target", t), ("source", s)):
         if bytes(blk[m.magic_off:m.magic_off + len(m.magic)]) != m.magic:
             problems.append(f"{nm} magic is not {m.magic.decode('latin1')}")
+    lt, ls = look_layout(t), look_layout(s)
+    if lt and ls and lt != ls:
+        s = convert_looks(t, s)
+        print(f"note: looks converted from the Koma {ls} format to the Koma {lt} format", file=sys.stderr)
+    elif recipe_layout(t) != recipe_layout(s):
+        print("error: these files store looks in different formats; the looks cannot be copied", file=sys.stderr)
+        return 2
     kt, ks = koma_info(t), koma_info(s)
     if kt != ks:
         problems.append(f"Koma versions differ (target {kt}, source {ks})")
@@ -431,7 +523,7 @@ def cmd_merge(args):
     skip = [False] * m.size
     for i in range(m.magic_off, m.magic_off + len(m.magic)):
         skip[i] = True
-    for i in range(m.cs_off, m.cs_off + 2):
+    for i in range(m.cs_off, m.cs_off + m.cs_size):
         skip[i] = True
     if not args.include_excluded:
         for off, sz, _ in m.exclude:
@@ -460,7 +552,6 @@ def cmd_merge(args):
 def cmd_check(args):
     m = load_map(args)
     b = Path(args.input).read_bytes()
-    bad = 0
     size_ok = len(b) == m.size
     print(f"size: {len(b)} {'ok' if size_ok else 'BAD (expected ' + str(m.size) + ')'}")
     if not size_ok:

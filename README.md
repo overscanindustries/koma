@@ -20,18 +20,20 @@ Koma gives the original Ricoh GR DIGITAL (2005) the shooting features of the GRs
 - Auto-ISO ceiling and slowest-shutter limit.
 - Highlight alert and focus peaking on the LCD.
 - Long exposures up to 240 s.
-- A KOMA tab in the camera's own menu, with an optional GR II menu layout.
+- Three menu tabs, SHOOTING, CUSTOM and SETUP, with Koma's settings beside Ricoh's.
 
 ### 21 looks
 
-- Ten black-and-white looks, six color looks, STANDARD, SELECT (one color kept, the rest mono) and three custom slots, all in IMG SET.
+- Ten black-and-white looks, six color looks, STANDARD, SELECT (one color kept, the rest mono) and three custom slots, all in SHOOTING > IMAGE CONTROL.
 - Hard and Soft Monotone from the GR III. Bleach Bypass built from a GR DIGITAL IV's.
-- Every look is editable: eight tone curves, contrast, key, shadow, highlight, B&W filter, toning, saturation, warmth, tint, sharpness, grain and vignette.
-- Put the looks you use on the ADJ lever.
+- Every look except STANDARD is editable: eight tone curves, contrast, key, shadow, highlight, B&W filter, toning, saturation, warmth, tint, sharpness, grain and vignette.
+- Choose which looks the ADJ. dial steps through.
+- MY SETTINGS recalls a look with the rest of your settings.
 
 ### Fixes for the 2005 firmware
 
 - The camera remembers the date and time. A stock GR DIGITAL forgets them when the battery has been out too long; Koma puts them back.
+- RAW + JPEG saves in about 2 to 4 s instead of 7 to 14 s, measured on one camera.
 - SDHC and SDXC cards work. Stock stops at 2 GB; Koma has been tested with 64 GB.
 - A battery log is written to the card.
 
@@ -58,21 +60,28 @@ Koma gives the original Ricoh GR DIGITAL (2005) the shooting features of the GRs
 
 ## Install
 
-macOS:
+You need Ricoh's 2.40 update file ([download from Ricoh](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html)), a card reader and an SD card of 2 GB or less.
+
+> Flashing modified firmware can make a camera unusable.
+
+**[Install Koma in your browser](https://overscanindustries.github.io/koma/)** with Chrome or Edge on a computer. There is nothing to install, and the files you choose stay in the browser. The same page removes Koma and restores Ricoh's firmware.
+
+Or:
+
+- Download [`koma-setup.html`](tools/komaset/web/koma-setup.html) and open it as a local file.
+- Use the Koma app below. It also handles setup.
+
+Koma 1.1 on the camera has been tested in an emulator only, not yet on a camera. See [limitations](docs/limitations.md).
+
+## The app
+
+The app adds tethered shooting, the webcam, photo import and look editing over USB. Install it with [pipx](https://pipx.pypa.io):
 
 ```sh
-brew install overscanindustries/koma/koma
+pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
 ```
 
-Linux and Windows, with [pipx](https://pipx.pypa.io):
-
-```sh
-pipx install koma-gr
-```
-
-Linux and Windows need one extra USB step: see [installation](docs/install.md).
-
-## Run
+macOS needs `brew install pipx libusb` first. Linux and Windows need one extra USB step: see [installation](docs/install.md).
 
 ```sh
 koma
@@ -80,16 +89,12 @@ koma
 
 Set the camera's USB CONNECTION to ORIGINAL, turn it on, then connect USB. `koma --tray` keeps a tray icon; `koma doctor` checks USB.
 
-Setup builds Koma on your computer from Ricoh's 2.40 update file ([download from Ricoh](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html)) and needs an SD card of 2 GB or less.
-
-> Flashing modified firmware can make a camera unusable.
-
 ## Screens
 
 | | |
 |---|---|
-| <img src="docs/assets/screens/looks.png" alt="Looks: the 21 looks drawn on the last photo, with MONO selected and on the ADJ lever" width="400"> | <img src="docs/assets/screens/overview-dark.png" alt="The Koma app's overview: the connected camera, its current look (MONO), firmware and Koma versions, and the last photo" width="400"> |
-| Pick a look. The camera shows it in IMG SET. | See the camera, its current look and the last photo. |
+| <img src="docs/assets/screens/looks.png" alt="Looks: the 21 looks drawn on the last photo, with MONO selected" width="400"> | <img src="docs/assets/screens/overview-dark.png" alt="The Koma app's overview: the connected camera, its current look (MONO), firmware and Koma versions, and the last photo" width="400"> |
+| Pick a look. The camera shows it in IMAGE CONTROL. | See the camera, its current look and the last photo. |
 | <img src="docs/assets/screens/shoot.png" alt="Shoot: live view from the camera with exposure, ISO and white balance, a shutter button and the photos taken this session" width="400"> | <img src="docs/assets/screens/photos.png" alt="Photos: the camera's photos grouped by day, with an Import button" width="400"> |
 | Shoot tethered with live view. | Import new photos from the card. |
 | <img src="docs/assets/screens/settings.png" alt="Settings: the camera's menu rows with two pending changes and Review and Apply buttons" width="400"> | <img src="docs/assets/screens/webcam.png" alt="Webcam: the camera's picture shown as OBS Virtual Camera, with steps for the call app" width="400"> |

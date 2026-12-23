@@ -5,6 +5,7 @@
   // raw edits show in the pending bar and go out with Apply.
   import * as E from '../../engine/engine.js';
   import {S, B, blk, map, setBlock, touch, useMap, readFromCamera} from '../../lib/settings.svelte.js';
+  import {convertLooks} from '../../lib/lookLayout.js';
   import {connected} from '../../lib/camera.svelte.js';
   import {bridgeJson, b64decode, lsGet, lsSet} from '../../lib/bridge.js';
   import {USB_NAME, plural} from '../../lib/words.js';
@@ -102,9 +103,9 @@
   function merge() {
     mergeOut = [];
     if (!M || !B.blk || !src) return;
-    const r = E.mergeInto(B.blk, src, force, incl);
-    const lines = r.warnings.map(w => ({t: 'warning: ' + w, c: 'mut'})).concat(r.problems.map(p => ({t: (force ? 'warning: ' : 'error: ') + p, c: force ? 'mut' : 'bad'})));
-    if (!r.ok) { mergeOut = lines.concat([{t: 'Not merged. Tick Force to override.', c: 'bad'}]); return; }
+    const r = E.mergeInto(B.blk, convertLooks(B.blk, src), force, incl);
+    const lines = r.warnings.map(w => ({t: 'warning: ' + w, c: 'mut'})).concat(r.problems.map(p => ({t: (force && !r.never ? 'warning: ' : 'error: ') + p, c: force && !r.never ? 'mut' : 'bad'})));
+    if (!r.ok) { mergeOut = lines.concat([{t: r.never ? 'Not merged.' : 'Not merged. Tick Force to override.', c: 'bad'}]); return; }
     errors = {};
     touch();
     mergeOut = lines.concat(r.lines.map(t => ({t, c: ''})));

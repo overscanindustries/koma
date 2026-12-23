@@ -27,7 +27,7 @@ BRIDGE = HERE.parent / "bridge"
 sys.path.insert(0, str(BRIDGE))
 
 import komabridge as KB  # noqa: E402
-from mockcard import MockBody  # noqa: E402
+from mockcard import MOCK_TAG, MOCK_TAG_10, MockBody  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -46,13 +46,14 @@ def free_port() -> int:
 class Bridge:
     """komabridge on a MockBody, in a thread. stop() and start() again on the same port = a bridge restart."""
 
-    def __init__(self, scale: float, port: int | None = None):
+    def __init__(self, scale: float, port: int | None = None, tag: bytes | None = None):
         self.port = port or free_port()
+        self.tag = tag
         self.scale = scale
         self.start()
 
     def start(self):
-        self.body = MockBody(tether=True).hw_timings(self.scale)
+        self.body = MockBody(tether=True, koma=self.tag is not None, koma_tag=self.tag or MOCK_TAG).hw_timings(self.scale)
         self.link = KB.Link(KB.MockBackend(self.body))
         self.link.rearm_after_read = True  # as main() sets it for the server
         self.server = KB.make_server(self.link, port=self.port)
@@ -175,14 +176,23 @@ class E2E(unittest.TestCase):
         pg.click("#liveBtn")
         self.live_up(pg, 10)
         before = len(br.body.folder_entries)
+        photo_reads = []
+        pg.on("request", lambda r: photo_reads.append(r.url) if "/photos/" in r.url else None)
         pg.click("#shootBtn")
         self.wait(pg, "() => S.shots.length === 1 && $('shotImg').complete && $('shotImg').naturalWidth > 0", 30,
                   "the new shot shown")
         self.assertEqual(len(br.body.folder_entries), before + 1)
         self.assertIn("RIMG", pg.inner_text("#shotMeta"))
-        # live view is back by itself (7 s on the camera; the bridge re-sent diaset after the shot's card reads)
+        # Live view resumes after the settled shot response. Preview and download use its JPEG.
         self.wait(pg, "() => LV.on && !$('liveFps').hidden", 20, "live view back after the shot")
         self.assertGreaterEqual(br.link.read_rearms, 1)
+        pg.click("#shotImg")
+        self.wait(pg, "() => $('lbImg').complete && $('lbImg').naturalWidth > 0", 5)
+        with pg.expect_download() as dl:
+            pg.click("#lbDownload")
+        self.assertEqual(dl.value.path().read_bytes(), br.body.card["/EXT0/DCIM/100RICOH/" + dl.value.suggested_filename])
+        pg.click("#lbClose")
+        self.assertEqual(photo_reads, [])
 
         # EV: two changes in the busy window. The second is busy for ~7 s; the page keeps it and lands it.
         pg.click("#shootExpo summary")
@@ -197,6 +207,43 @@ class E2E(unittest.TestCase):
         self.assertEqual(pg.evaluate(f"() => xVal({EV_OFF})"), start + 4)  # optimistic: the wanted value stays shown
         self.wait(pg, f"() => X.cam[{EV_OFF}] === {start + 4} && !X.msg && !X.err", 30, "second EV change landed")
         self.assertEqual(br.body.ram[EV_OFF], start + 4)
+        # A metadata-only response must never display the previous capture as the new photo.
+        pg.route("**/tether/shoot?fetch=1", lambda route: route.fulfill(
+            json={"ok": True, "outcome": "shot", "photo": {"name": "RIMG9999.JPG", "path": "100RICOH/RIMG9999.JPG"}}))
+        pg.click("#shootBtn")
+        self.wait(pg, "() => /Leave Remote/.test($('shootStatus').textContent)", 5)
+        self.assertTrue(pg.evaluate("() => S.cur === null && $('shotFig').hidden && !$('shotImg').hasAttribute('src')"))
+
+    def test_backup_live_checksum_and_reject_damaged_restore(self):
+        br = self.bridge()
+        pg = self.page(br, "#backup")
+        snapshot = bytearray(br.body.card[KB.PARAM_CUR])
+        snapshot[-4:] = bytes(4)
+        def select(selector, name, data):
+            pg.locator(selector + " input").set_input_files(
+                {"name": name, "mimeType": "application/octet-stream", "buffer": bytes(data)})
+        select("#loadBackup", "PARAM.CUR", snapshot)
+        self.assertEqual(pg.evaluate("""() => {
+            const block = new Uint8Array(4096);
+            block.set(new TextEncoder().encode("MG1H"));
+            block.set(new TextEncoder().encode("KOMA"), KOMA_OFF);
+            block[KOMA_VER_OFF] = 1;
+            block.set(new TextEncoder().encode("KSIO"), KSIO_OFF);
+            block.set(new TextEncoder().encode("240K2"), KSIO_TAG_OFF);
+            return inspectBlock(block, "").summary;
+        }"""), "Loaded settings from an earlier Koma.")
+        with pg.expect_download() as dl:
+            pg.click("#backupSave")
+        backup = dl.value.path().read_bytes()
+        self.assertEqual(backup[:-4], snapshot[:-4])
+        self.assertTrue(KB.check_summary(backup)["ok"])
+        select("#loadRestore", "bad.dat", snapshot)
+        pg.locator("#loadRestore .load-msg.bad").wait_for()
+        self.assertTrue(pg.is_disabled("#restoreSave"))
+        select("#loadRestore", "good.dat", backup)
+        with pg.expect_download() as dl:
+            pg.click("#restoreSave")
+        self.assertEqual(dl.value.path().read_bytes(), backup)
 
     def test_settings_read_edit_send(self):
         br = self.bridge()
@@ -212,6 +259,30 @@ class E2E(unittest.TestCase):
         self.assertIsNotNone(dat)
         self.assertNotEqual(dat, br.body.card["/EXT0/PARAM.CUR"])
 
+    def test_looks_live_on_both_layouts(self):
+        """Edit the active look, change another one, switch, and take a look off the ADJ. dial; the camera ends up with
+        exactly the draft. Koma 1.1 keeps the ADJ. row the other way round and has no values for STANDARD."""
+        for tag, listed, on in ((MOCK_TAG, 20, 1), (MOCK_TAG_10, 21, 0)):
+            with self.subTest(tag=tag):
+                br = self.bridge(tag=tag)
+                pg = self.page(br, "#looks")
+                self.wait(pg, "() => L.mode === 'live' && L.live.blk && $('looksList').children.length > 0", 15, "the looks")
+                self.assertEqual(pg.locator("#looksList button").count(), listed)
+                pg.evaluate("""() => { const a = L.live.blk[RCP.act]; L.sel = a; looksPick(1, 6);
+                    L.sel = a === 5 ? 6 : 5; looksPick(1, 2); looksPickFx('g', 1); }""")
+                settled = "() => !L.flushing && !L.again && L.live.blk.every((x, i) => x === L.live.cam[i])"
+                self.wait(pg, "() => /verified/.test($('looksStatus').textContent)", 25, "the first change verified")
+                self.wait(pg, settled, 10, "the first change")
+                pg.evaluate("() => { rcpActivate(L.live.blk, 2); looksChanged(); }")
+                self.wait(pg, "() => L.live.cam[RCP.act] === 2", 25, "the switch")
+                self.wait(pg, settled, 10, "the switch")
+                self.assertEqual(br.body.ram[0x8CE], on)
+                pg.evaluate("() => { L.sel = 2; looksPickAdj(0); L.sel = 9; looksPickAdj(1); }")
+                self.wait(pg, "() => !rcpAdj(L.live.cam, 2) && rcpAdj(L.live.cam, 9)", 25, "the ADJ. dial list")
+                self.wait(pg, settled, 10, "the ADJ. dial list")
+                self.assertEqual(br.body.ram[0x8CE], 1 - on)
+                self.assertTrue(pg.evaluate("() => $('looksErr').hidden"))
+
     def test_photos_grid_lightbox_download(self):
         br = self.bridge()
         pg = self.page(br, "#photos")
@@ -224,7 +295,7 @@ class E2E(unittest.TestCase):
             pg.click("#lbDownload")
         self.assertTrue(dl.value.suggested_filename.upper().endswith(".JPG"))
 
-    def test_live_modes_and_rearm_after_card_read(self):
+    def test_live_modes_and_blocked_card_read(self):
         br = self.bridge()
         pg = self.page(br, "#shoot")
         self.shoot_ready(pg)
@@ -235,11 +306,14 @@ class E2E(unittest.TestCase):
         self.wait(pg, "() => $('liveImg').naturalWidth === 160 && !$('liveFps').hidden", 10, "grey 160x120")
         pg.check("#liveMode input[value='1']")
         self.wait(pg, "() => $('liveImg').naturalWidth === 320 && !$('liveFps').hidden", 10, "picture 320x240")
-        # a card read inside remote control drops live view on the camera; the bridge re-arms, the picture goes on
+        # The bridge rejects card reads during Remote so no re-arm should be needed.
         n = br.link.read_rearms
-        pg.evaluate("() => fetch(bridgeUrl('/photos/100RICOH/RIMG0001.JPG'), {cache: 'no-store'}).then(r => r.blob())")
-        self.wait(pg, f"() => true", 1)
-        self.assertGreater(br.link.read_rearms, n)
+        result = pg.evaluate("""async () => {
+            const r = await fetch(bridgeUrl('/photos/100RICOH/RIMG0001.JPG'), {cache: 'no-store'});
+            return [r.status, (await r.json()).code];
+        }""")
+        self.assertEqual(result, [409, "remote_on"])
+        self.assertEqual(br.link.read_rearms, n)
         frames = br.link.live.snapshot()["frames"]
         time.sleep(2)
         snap = br.link.live.snapshot()

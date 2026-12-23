@@ -7,8 +7,8 @@ from . import model
 SAMPLE_STATUS = {"connected": True, "simulated": False, "usb_mode": "ORIGINAL", "message": "Camera connected.",
                  "camera": {"model": "GR DIGITAL"}}
 # While komalauncher.VERSION is unset, the version slot is drawn with this for review (startup-failed-version-sample-*),
-# the first public release (Koma 1.0, package 1.0.0). Never shown by the launcher itself.
-SAMPLE_VERSION = "1.0.0"
+# this release. Never shown by the launcher itself.
+SAMPLE_VERSION = "1.1.0"
 
 
 def window_states(port: int, platform: str) -> dict:

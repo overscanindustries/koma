@@ -3,7 +3,7 @@
   // runs (lib/looksRender.js: makePlan, render; APPROXIMATE until measured against the camera), drawn here directly: the
   // Looks area's store reads the newest photo from the camera, and setup shows every newcomer the same picture. The
   // sample counts as made with STANDARD; a black and white sample as the stock B&W setting (looks.svelte.js afterSource).
-  //   block  the camera's look store (onboardLook.js readStore), or null: the looks at their stock values
+  //   block  the camera's look store (onboardLook.js readStore), or null: the looks at their default values
   //   id     the look to draw
   import {onMount} from 'svelte';
   import * as LS from '../../lib/looksStore.js';

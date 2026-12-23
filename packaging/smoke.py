@@ -9,9 +9,9 @@ its own data folder, reads / (the app), /status and /install (the card package) 
 
 The Koma package ships as a delta and is rebuilt from Ricoh's 2.40 file, which no download carries. Without
 --firmware, `koma` runs without KOMA_FIRMWARE, as on a fresh install: the installed delta must be the one
-dist-release/SHA256SUMS records, the package must report not ready, and /install/GRMOD.BIN must answer 409 no_stock.
+dist-release/koma-<version>.json records, the package must report not ready, and /install/GRMOD.BIN must answer 409 no_stock.
 With --firmware PATH (your own copy of Ricoh's file; never in this repository or in CI), the package must be ready and
-/install/GRMOD.BIN must be the published build (dist-release/SHA256SUMS).
+/install/GRMOD.BIN must be the published build (dist-release/koma-<version>.json).
 """
 from __future__ import annotations
 
@@ -45,41 +45,35 @@ def get_status(port: int, path: str, timeout: float = 60.0) -> tuple[int, bytes]
         return error.code, error.read()
 
 
-def published() -> dict:
-    """dist-release/SHA256SUMS: file name -> sha256."""
-    sums = {}
-    for line in (ROOT / "dist-release" / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            sha, name = line.split(None, 1)
-            sums[name.strip().lstrip("*")] = sha
-    return sums
+def published(version: str) -> dict:
+    """The release's own manifest, dist-release/koma-<version>.json: package, install, remove."""
+    return json.loads((ROOT / "dist-release" / f"koma-{version}.json").read_text(encoding="utf-8"))
 
 
 def check_install(port: int, install: dict, with_stock: bool) -> list[str]:
-    """The card package and the /IROM installer as this installed copy serves them."""
+    """The card package and the installer for internal memory as this installed copy serves them."""
     failures = []
-    sums = published()
-    package = install.get("package") or {}
-    name = package.get("name")
-    if not package or name not in sums or package.get("published_sha256") != sums[name]:
-        return [f"/install package is not the one dist-release/SHA256SUMS records: {install}"]
-    delta = sums.get(f"{name}.delta")
-    if not delta or package.get("delta_sha256") != delta or package.get("delta_published_sha256") != delta:
-        failures.append(f"/install: the installed delta is not {name}.delta from SHA256SUMS: {package}")
-    installer = install.get("installer") or {}
-    if not installer or installer.get("sha256") != installer.get("published_sha256"):
-        failures.append(f"/install installer: {installer}")
+    package, installer = install.get("package") or {}, install.get("installer") or {}
+    if not package.get("version"):
+        return [f"/install names no package: {install}"]
+    release = published(package["version"])
     if bool(package.get("ready")) != with_stock:
         failures.append(f"/install package ready={package.get('ready')}, expected {with_stock}")
-    status, body = get_status(port, package.get("route") or "/install/GRMOD.BIN")
-    if with_stock:
-        if status != 200 or hashlib.sha256(body).hexdigest() != sums[name] or len(body) != package.get("bytes"):
-            failures.append(f"{package.get('route')}: HTTP {status}, {len(body)} B, "
-                            f"sha256 {hashlib.sha256(body).hexdigest()}; expected {sums[name]}")
-    else:
-        code = json.loads(body).get("code") if status != 200 else None
-        if (status, code) != (409, "no_stock"):
-            failures.append(f"{package.get('route')} without Ricoh's file: HTTP {status} {code}, expected 409 no_stock")
+    for got, want in ((package, release["package"]), (installer, release["install"])):
+        delta = want["delta"]["sha256"]
+        if (got.get("name"), got.get("published_sha256"), got.get("delta_sha256"), got.get("delta_published_sha256")) \
+                != (want["name"], want["sha256"], delta, delta):
+            failures.append(f"/install: not the {want['name']} of the release: {got}")
+            continue
+        status, body = get_status(port, got["route"])
+        if with_stock:
+            if status != 200 or hashlib.sha256(body).hexdigest() != want["sha256"] or len(body) != got.get("bytes"):
+                failures.append(f"{got['route']}: HTTP {status}, {len(body)} B, "
+                                f"sha256 {hashlib.sha256(body).hexdigest()}; expected {want['sha256']}")
+        else:
+            code = json.loads(body).get("code") if status != 200 else None
+            if (status, code) != (409, "no_stock"):
+                failures.append(f"{got['route']} without Ricoh's file: HTTP {status} {code}, expected 409 no_stock")
     return failures
 
 
@@ -121,7 +115,7 @@ def main(argv=None) -> int:
     if run("--help").returncode != 0:
         failures.append("--help")
     version = run("--version")
-    if version.returncode != 0 or "Koma 1.0" not in version.stdout + version.stderr:
+    if version.returncode != 0 or "Koma 1.1" not in version.stdout + version.stderr:
         failures.append("--version")
     doctor = run("doctor")
     if a.require_usb and doctor.returncode != 0:

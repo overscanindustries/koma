@@ -5,10 +5,11 @@
   // the moment a new camera is on the cable; the flow lives in lib/copy.svelte.js, so it outlives this screen.
   import * as E from '../../engine/engine.js';
   import {S, map, userField, adopt, saveBlock} from '../../lib/settings.svelte.js';
+  import {convertLooks} from '../../lib/lookLayout.js';
   import {startApply} from '../../lib/apply.svelte.js';
   import {cam, connected} from '../../lib/camera.svelte.js';
   import {C, readCam, accept, resetCopy} from '../../lib/copy.svelte.js';
-  import {clean, showValue, differs, plural, plainReason} from '../../lib/words.js';
+  import {clean, showValue, differs, plural, plainReason, SAVE_FAILED} from '../../lib/words.js';
   import FileDrop from '../../components/FileDrop.svelte';
   import Sheet from '../../components/Sheet.svelte';
   import OnCamera from '../../components/OnCamera.svelte';
@@ -36,10 +37,10 @@
   const review = $derived.by(() => {
     if (C.step !== 3 || !C.from || !C.to || S.map !== 'ready') return null;
     const M = map();
-    const merged = C.to.slice();
-    E.mergeInto(merged, C.from, true, false);
+    const merged = C.to.slice(), from = convertLooks(C.to, C.from);
+    const refused = !E.mergeInto(merged, from, true, false).ok;
     const versionDiff = E.komaVersion(C.from) !== E.komaVersion(C.to);
-    const tagDiff = E.tagDiffers(C.from, C.to);
+    const tagDiff = E.tagDiffers(from, C.to);
     const changes = M.fields.filter(f => userField(f) && differs(f, C.to, merged))
       .sort((a, b) => PAGE_ORDER.indexOf(a.page) - PAGE_ORDER.indexOf(b.page) || (a.order ?? 1e9) - (b.order ?? 1e9) || a.offset - b.offset);
     const groups = [];
@@ -55,9 +56,9 @@
       return {name: names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ' and more' : '') : 'Camera data', why: plainReason(e.reason), same};
     });
     const kept = keptAll.filter(k => !k.same);
-    return {merged, versionDiff, tagDiff, tagText: tagDiff ? E.tagWarning(C.from, C.to) : '', changes, groups, other, kept, keptSame: keptAll.length - kept.length, keptAll};
+    return {merged, refused, versionDiff, tagDiff, tagText: tagDiff ? E.tagWarning(from, C.to) : '', changes, groups, other, kept, keptSame: keptAll.length - kept.length, keptAll};
   });
-  const blocked = $derived(!review || (review.versionDiff && !C.anyway));
+  const blocked = $derived(!review || review.refused || (review.versionDiff && !C.anyway));
 
   // The camera on the cable must be the one chosen under To, or its camera-specific settings would be wrong: the
   // Apply runner checks it before sending (base).
@@ -66,7 +67,12 @@
       differentMsg: 'The camera on the cable is not the one chosen under To. Connect that camera and try again. Nothing was sent.',
       onDone: now => { adopt(now); C.done = true; }});
   }
-  async function toCard() { if (review && await saveBlock(review.merged, 'PARAM.DAT')) cardSaved = true; }
+  async function toCard() {
+    if (blocked) return;
+    C.err = '';
+    try { if (await saveBlock(review.merged, 'PARAM.DAT')) cardSaved = true; }
+    catch (e) { C.err = SAVE_FAILED; }
+  }
   const STEPS = ['From', 'To', 'Review'];
 </script>
 
@@ -117,6 +123,12 @@
   <section class="step" aria-label="Copied">
     <StatusLine tone="ok" text="Copied. The second GR matches." testid="copy-done"
       action={{label: 'Copy again', onclick: resetCopy, kind: 'link', testid: 'copy-again'}} />
+  </section>
+{:else if review && review.refused}
+  <section class="step" aria-labelledby="cp3">
+    <h2 id="cp3">Nothing to copy</h2>
+    <StatusLine tone="bad" text="These cameras store looks in different formats. Update Koma on both, then copy again." testid="copy-refused" />
+    <div class="nav"><button class="btn quiet" type="button" onclick={() => (C.step = 2)}>Back</button></div>
   </section>
 {:else if review}
   <section class="step" aria-labelledby="cp3">

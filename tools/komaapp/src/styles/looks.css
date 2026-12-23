@@ -111,8 +111,7 @@
 .ed-row .select { min-width: 132px; height: 32px; }
 .ed-row.adj { padding-top: 6px; }
 .ed-row .help { grid-column: 1 / -1; color: var(--sub); margin: 2px 0 var(--s3); }
-/* the Koma before the Look IA:
-   STANDARD's editor is the photo and its one line; a look's ADJ LEVER row is its line alone */
+/* STANDARD without values: the photo and its line. A Koma without an ADJ. dial list: that row is its line alone */
 .ed-note { color: var(--sub); margin: 0; padding-top: var(--s1); max-width: 48ch; }
 .ed-row.older { display: block; padding: var(--s3) 0; }
 .ed-row.older p { color: var(--sub); margin: 0; }
