@@ -20,19 +20,24 @@
   },
   "install": {
     "name": "koma-1.1.0-install.grmod",
-    "bytes": 6548,
-    "sum": "0x105365eb",
-    "sha256": "0363645ac40a75cecd8f5735961c4ada09ff7a1585802a164336f76764df23d4",
+    "bytes": 6992,
+    "sum": "0xe417dab6",
+    "sha256": "970bcbc3e9246949e6f688f77a7975633e853152a272e41a26ece8e17446eac5",
     "delta": {
       "file": "koma-1.1.0-install.grmod.delta",
-      "bytes": 6410,
-      "sha256": "9b5b24976ee1f5058507aa39fa397129df1f02d50320b5566f34d657e8c01ca9"
+      "bytes": 6854,
+      "sha256": "eb74df2131959d0f3903b4ef0949dfb1897808db88e64d1d917f0a1e2dfffe30"
     },
     "report": {
       "koma": "once",
       "version": "1",
       "mode": "install"
     },
+    "success": [
+      "installed",
+      "recovered",
+      "same"
+    ],
     "card": {
       "program": "GRMOD.BIN",
       "package": "KOMAPKG.BIN",
@@ -55,6 +60,10 @@
       "version": "1",
       "mode": "remove"
     },
+    "success": [
+      "removed",
+      "absent"
+    ],
     "card": {
       "program": "GRMOD.BIN",
       "marker": "KOMARM.TXT",

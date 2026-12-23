@@ -4,7 +4,7 @@ A module holds stock bytes, so only deltas ship (loader.encode_delta). DIR gets:
 
   koma-VERSION.grmod.delta, koma-VERSION-install.grmod.delta, koma-VERSION-remove.grmod.delta
   koma-VERSION.json      the manifest (`manifest()` below) that the installer pages and tools read
-  SHA256SUMS             of the deltas, the manifest and the modules they rebuild; lines of other versions are kept
+  SHA256SUMS             of every other file in DIR, for `shasum -c`; the rebuilt modules' hashes are in the manifest
 """
 from __future__ import annotations
 
@@ -51,10 +51,13 @@ def manifest(modules: dict[str, bytes], deltas: dict[str, bytes], side: dict) ->
         stock_sha256=loader.STOCK_SHA256,
         package=dict(described("package"), **{k: side[k] for k in (
             "version_string", "build_id", "menu_version", "photo_tag", "min_firmware_gen")}),
-        # card: the file name each module takes on the card; report: the first lines of IROMINST.TXT it writes
+        # card: the file name each module takes on the card; report: lines of the IROMINST.TXT it writes;
+        # success: its good `result=` values
         install=dict(described("install"), report=dict(koma="once", version="1", mode="install"),
+                     success=["installed", "recovered", "same"],
                      card=dict(program="GRMOD.BIN", package="KOMAPKG.BIN", report="IROMINST.TXT", backup="KOMABAK.BIN")),
         remove=dict(described("remove"), report=dict(koma="remove", version="1", mode="remove"),
+                    success=["removed", "absent"],
                     card=dict(program="GRMOD.BIN", marker="KOMARM.TXT", report="IROMINST.TXT", backup="KOMABAK.BIN")),
         # firmware the two programs run on, and the earlier packages they replace or remove
         firmware=[dict(tag=t, sha256=s) for t, s in irom.IMAGES.items()],
@@ -63,7 +66,7 @@ def manifest(modules: dict[str, bytes], deltas: dict[str, bytes], side: dict) ->
 
 
 def make(out: Path, modules_dir: Path | None = None) -> list[tuple[str, str]]:
-    """Write the release into `out`; returns the (name, sha256) list of this version's SHA256SUMS lines."""
+    """Write the release into `out`; returns the (name, sha256) list of the modules and of this version's files."""
     modules, side = build()
     stock = fw.stock()
     deltas = {k: loader.encode_delta(stock, m) for k, m in modules.items()}
@@ -81,7 +84,7 @@ def make(out: Path, modules_dir: Path | None = None) -> list[tuple[str, str]]:
         (modules_dir / f"{names()['package']}.json").write_text(json.dumps(side, indent=1) + "\n")
     (out / side_json).write_bytes(text)
     sums.append((side_json, _sha(text)))
-    path, mine = out / "SHA256SUMS", {n for n, _ in sums}
-    kept = [ln for ln in (path.read_text().splitlines() if path.exists() else []) if ln.split()[-1] not in mine]
-    path.write_text("\n".join(kept + [f"{s}  {n}" for n, s in sums]) + "\n")
+    shipped = sorted(p for p in out.iterdir() if p.is_file() and p.name.startswith("koma-") and p.suffix in (".delta", ".json")
+                     and not p.name.endswith(".grmod.json"))
+    (out / "SHA256SUMS").write_text("".join(f"{_sha(p.read_bytes())}  {p.name}\n" for p in shipped))
     return sums

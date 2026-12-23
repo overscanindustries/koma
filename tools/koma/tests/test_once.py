@@ -1,5 +1,6 @@
 """The run-once installer and remover: the real programs under Unicorn, with both file systems and failures in memory."""
 import hashlib
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -43,6 +44,7 @@ def stand_in_0_4():
     return module
 
 
+image_words = lru_cache(maxsize=1)(lambda: irom.image_words(fw.stock()))
 once = lru_cache(maxsize=1)(lambda: irom.build_once(package()))
 remove = lru_cache(maxsize=1)(lambda: irom.build_remove(package()))
 stranger = lru_cache(maxsize=1)(lambda: grmod.pack_module(b"abcd" * 140, 0))
@@ -55,7 +57,7 @@ class Camera(Files):
         super().__init__({SELF: module, **files}, faults, module)
         self.states = []
         self.files = {k: v for k, v in self.files.items() if v is not None}
-        for a, w in irom.image_words(fw.stock()).items():
+        for a, w in image_words().items():
             self.uc.mem_write(a, w)
         self.uc.mem_write(irom.TAG_WORD, tag.encode().ljust(8, b"\0")[4:])
         self.uc.mem_write(irom.DRIVER_STATE.start, b"\x55" * 4 * len(irom.DRIVER_STATE))
@@ -72,6 +74,13 @@ class Camera(Files):
         super()._code(uc, a, size, data)
         if writing:
             self.states.append((path, dict(self.files)))
+
+    def refuses(self, result):
+        """Run; everything that was there is still there, byte for byte, and was never written."""
+        before = dict(self.files)
+        out = self.run(result)
+        assert {k: v for k, v in out.items() if k != LOG} == before
+        assert {path for path, _ in self.states} <= {LOG, SELF}
 
     def nothing_happens(self):
         before = dict(self.files)
@@ -173,7 +182,7 @@ def test_does_nothing_on_another_firmware_or_a_used_card(program):
     module = dict(once=once, remove=remove)[program]()
     files = {DST: release_1_0(), **({SRC: package()} if program == "once" else {RM: b""})}
     Camera(module, {**files, LOG: b"an earlier report"}).nothing_happens()
-    words = irom.image_words(fw.stock())
+    words = image_words()
     for a in (*list(words)[::37], max(words), irom.TAG_WORD):
         cam = Camera(module, files)
         cam.uc.mem_write(a, bytes([cam.u8(a) ^ 1]))
@@ -186,28 +195,176 @@ def test_does_nothing_on_another_firmware_or_a_used_card(program):
     stock.nothing_happens()
 
 
-def test_a_power_cut_after_any_write_keeps_a_whole_package():
-    """States after each completed file call. Delayed writes and a damaged file system are outside this model."""
-    old = release_1_0()
-    cam = Camera(once(), {SRC: package(), DST: old})
-    cam.run("installed")
-    seen = set()
-    for _, files in cam.states:
-        inside = files.get(DST)
-        assert inside in (old, package()) or files[BACKUP] == old
-        if inside == old:
-            continue
-        seen.add("whole" if inside == package() else "missing" if inside is None else "partial")
-        # the card starts nothing by itself now; put back by hand, the installer finishes or refuses, never damages
-        retry = Camera(once(), {**files, LOG: None})
-        out = retry.run({"whole": "same", "missing": "installed"}.get(
-            "whole" if inside == package() else "missing" if inside is None else "", "unknown_prior"))
-        assert out[BACKUP] == old and out[DST] == (package() if inside in (None, package()) else inside)
-    assert seen == {"missing", "partial", "whole"}
+def retried(files):
+    """The card and the camera after a power cut, prepared for a retry on the same card: the documented steps of
+    irom.build_once. A backup that is not a whole earlier release goes; that is only right with the inside untouched."""
+    card = {k: v for k, v in files.items() if k not in (LOG, SELF)}
+    if BACKUP in card and card[BACKUP] not in (release_1_0(), stand_in_0_4()):
+        assert SELF in files and files.get(DST) in (release_1_0(), stand_in_0_4())
+        del card[BACKUP]
+    return card
 
+
+def kind(files, old):
+    inside = files.get(DST)
+    return ("missing" if inside is None else "new" if inside == package() else "old" if inside == old else
+            "empty" if not inside else "part")
+
+
+def finish(card, old):
+    """One retry. It must end with the whole new package and the backup still there."""
+    cam = Camera(once(), card)
+    want = {"new": "same", "old": "installed"}.get(kind(card, old), "recovered" if card.get(DST) is not None or
+                                                  card.get(BACKUP) else "installed")
+    out = cam.run(want)
+    assert out[DST] == package() and SELF not in out
+    if BACKUP in card:
+        assert all(files[BACKUP] == card[BACKUP] for _, files in cam.states)        # never written, not even once
+    else:
+        assert out.get(BACKUP) == (old if kind(card, old) == "old" else None)       # a partial file is no backup
+    return cam, want
+
+
+SWEEPS = {
+    "new installation": (None, []),
+    "upgrade from 1.0": (release_1_0, []),
+    "restore of 1.0": (release_1_0, [("close", DST)]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SWEEPS))
+def test_every_interruption_can_be_finished(case):
+    """Cut the power after every write-side call, retry, cut the retry likewise, and so on until no new state appears.
+    Delayed writes and a damaged file system are outside this model. A retry takes a second, so partial files are sampled
+    by size; KOMA_FULL_SWEEP=1 takes all of them (minutes)."""
+    old, faults = SWEEPS[case]
+    old = old and old()
+    full = os.environ.get("KOMA_FULL_SWEEP") == "1"
+
+    def sampled(size):
+        return full or size % (512 * 24) == 0 or size in (512, len(package()) // 512 * 512)
+    first = Camera(once(), {SRC: package(), DST: old}, faults)
+    first.run("restored" if faults else "installed")
+    done, todo = {}, []
+    cuts, retry_cuts, skipped = {}, {}, set()
+
+    def cut(files, count):
+        assert not old or files.get(DST) == old or files[BACKUP] == old
+        card = retried(files)
+        what = kind(card, old)
+        count[what] = count.get(what, 0) + 1
+        inside = card.get(DST)
+        state = (inside, card.get(BACKUP))
+        if what == "part" and not sampled(len(inside)):
+            skipped.add(state)
+        elif state not in done:
+            done[state] = None
+            todo.append((state, card))
+    for _, files in first.states:
+        cut(files, cuts)
+    while todo:
+        state, card = todo.pop()
+        cam, done[state] = finish(card, old)
+        for _, files in cam.states:
+            cut(files, retry_cuts)
+    results = {r: sum(v == r for v in done.values()) for r in sorted(set(done.values()))}
+    print(f"{case}: {sum(cuts.values())} cuts {cuts}; {sum(retry_cuts.values())} cuts of a retry {retry_cuts}; "
+          f"{len(done)} distinct states retried {results}, 0 refused; {len(skipped)} not sampled")
+    assert {"empty", "part"} <= set(cuts) and "recovered" in results and not (full and skipped)
+
+
+def test_interrupted_file_on_another_card():
+    """Without KOMABAK.BIN only the start of the new package is proof; with a copy of it, so is the start of the old one."""
+    new, old = package(), release_1_0()
+    for part in (b"", new[:4], new[:511], new[:512], new[:30_000], new[:-1]):
+        out = Camera(once(), {SRC: new, DST: part}).run("recovered")
+        assert out[DST] == new and BACKUP not in out
+    for prior in (old, stand_in_0_4()):
+        for part in (prior[:512], prior[:30_001], prior[:-4], prior[:-1]):
+            Camera(once(), {SRC: new, DST: part}).refuses("unknown_prior")
+            out = Camera(once(), {SRC: new, DST: part, BACKUP: prior}).run("recovered")
+            assert out[DST] == new and out[BACKUP] == prior
+
+
+def changed(data, at):
+    return data[:at] + bytes([data[at] ^ 1]) + data[at + 1:]
+
+
+NEAR_MISSES = {
+    "first byte": lambda new, old: changed(new[:30_000], 0),
+    "middle byte": lambda new, old: changed(new[:30_000], 15_001),
+    "last byte": lambda new, old: changed(new[:30_000], 29_999),
+    "last byte of an odd length": lambda new, old: changed(new[:30_001], 30_000),
+    "backup's start, one byte": lambda new, old: changed(old[:30_000], 20_000),
+    "whole size, wrong byte": lambda new, old: changed(new, 40_000),
+    "previous size, wrong byte": lambda new, old: changed(old, 40_000),
+    "longer than the package": lambda new, old: new + bytes(4),
+    "longer than the package, odd": lambda new, old: new + b"x",
+    "zeros": lambda new, old: bytes(4096),
+    "another module": lambda new, old: stranger(),
+}
+
+
+@pytest.mark.parametrize("case", sorted(NEAR_MISSES))
+def test_near_misses_are_refused_untouched(case):
+    new, old = package(), release_1_0()
+    for backup in ({}, {BACKUP: old}):
+        Camera(once(), {SRC: new, DST: NEAR_MISSES[case](new, old), **backup}).refuses("unknown_prior")
+
+
+@pytest.mark.parametrize("fault", [("open", DST), ("readdir", "/IROM"), ("compare", DST), ("compare", SRC)])
+def test_an_unreadable_file_is_not_an_interrupted_one(fault):
+    new = package()
+
+    class Failing(Camera):
+        def fault(self, op, path):
+            return (op, path) == fault or super().fault(op, path)
+    Failing(once(), {SRC: new, DST: new[:30_000]}).refuses("backup_fail" if fault[0] == "open" else "unknown_prior")
+
+
+def test_a_file_that_reads_shorter_than_its_directory_entry_is_refused():
+    class Truncated(Camera):
+        def dir_size(self, path):
+            return len(release_1_0()) if path == DST else super().dir_size(path)
+    for part in (b"", package()[:30_000], release_1_0()[:30_000]):
+        for backup in ({}, {BACKUP: release_1_0()}):
+            Truncated(once(), {SRC: package(), DST: part, **backup}).refuses("unknown_prior")
+
+
+def test_recovery_refuses_a_backup_it_cannot_vouch_for():
+    new, old = package(), release_1_0()
+    for backup in (b"", old[:-4], changed(old, 40_000), new, stranger()):
+        for part in (b"", new[:30_000]):
+            Camera(once(), {SRC: new, DST: part, BACKUP: backup}).refuses("backup_fail")
+        Camera(once(), {SRC: new, DST: old[:30_000], BACKUP: backup}).refuses("unknown_prior")
+    # the old conflicts still stop it, and it still takes itself off the card first
+    for extra, result in (({RM: b""}, "mode_fail"), ({LS: b""}, "mode_fail"), ({SELF: new}, "retire_fail")):
+        Camera(once(), {SRC: new, DST: new[:512], **extra}).refuses(result)
+    Camera(once(), {SRC: new, DST: new[:512]}, [("remove", SELF)]).refuses("retire_fail")
+
+
+def test_failed_recovery_restores_the_backup():
+    new, old = package(), release_1_0()
+    for part in (None, b"", new[:30_000], old[:30_000]):
+        out = Camera(once(), {SRC: new, DST: part, BACKUP: old}, [("short", DST)]).run("restored")
+        assert out[DST] == out[BACKUP] == old
+    out = Camera(once(), {SRC: new, DST: new[:30_000]}, [("short", DST)]).run("verify_fail")
+    assert DST not in out and BACKUP not in out
+
+
+def test_remover_refuses_a_partial_file_and_can_be_repeated():
+    old = release_1_0()
+    for part in (b"", old[:30_000], package()[:30_000]):
+        cam = Camera(remove(), {RM: b"", DST: part})
+        cam.refuses("unknown_prior")
     cam = Camera(remove(), {RM: b"", DST: old})
     cam.run("removed")
-    assert all(files.get(DST) == old or files[BACKUP] == old for _, files in cam.states)
+    for _, files in cam.states:
+        assert files.get(DST) == old or files[BACKUP] == old
+        card = retried({SRC: package(), **files})
+        del card[SRC]
+        out = Camera(remove(), card).run("removed" if card.get(DST) else "absent")
+        assert DST not in out and out[BACKUP] == old
 
 
 def test_accepted_images_and_releases_are_the_published_ones():

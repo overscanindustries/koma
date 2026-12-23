@@ -28,6 +28,9 @@ class Files(Unit):
             return True
         return False
 
+    def dir_size(self, path):
+        return len(self.files[path])
+
     def _code(self, uc, a, size, data):
         if a == 0x563C0:
             assert self.directory is None
@@ -39,7 +42,8 @@ class Files(Unit):
                 volume, name = path.rsplit("/", 1)
                 if volume == root:
                     stem, ext = name.split(".")
-                    entries.append(stem.encode().ljust(8, b"\0") + ext.encode().ljust(24, b"\0"))
+                    entries.append(stem.encode().ljust(8, b"\0") + ext.encode().ljust(20, b"\0")
+                                   + self.dir_size(path).to_bytes(4, "big"))
             self.directory = (root, b"".join(entries) + bytes(32))
             return self._ret(0x81)
         if a == 0x5644C:

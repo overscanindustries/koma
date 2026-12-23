@@ -12,6 +12,15 @@ The last two run once and only on an accepted Koma firmware (IMAGES): they take 
 internal storage changes, so an interrupted run is never repeated by itself. They refuse a card that already has a log,
 and any marker or file that belongs to another action. On a firmware that is not accepted they do nothing at all.
 
+build_once's program also finishes an interrupted installation (`result=recovered`). The internal file counts as
+interrupted only when its bytes prove it: it is empty or a strict prefix of the package on the card, or of a whole
+earlier release in KOMABAK.BIN on the card (an interrupted restore), or it is missing while KOMABAK.BIN holds such a
+release. KOMABAK.BIN is only read then, and a partial file is never made the backup. To retry:
+  - Same card: take IROMINST.TXT off if it is there, keep KOMAPKG.BIN, write the program as GRMOD.BIN again. Keep
+    KOMABAK.BIN if it is a whole earlier release. If it is not, the interruption came while it was being written, before
+    the internal storage changed: take it off the card.
+  - Another card: KOMAPKG.BIN, a copy of the saved KOMABAK.BIN if there is one, and the program as GRMOD.BIN.
+
   /ATA1/KOMAPKG.BIN              the package to install as /IROM/GRMOD.BIN
   /ATA1/KOMARM.TXT  (empty)      remove /IROM/GRMOD.BIN instead (refused when KOMAPKG.BIN is also present)
   /ATA1/KOMALS.TXT  (empty)      list /IROM only
@@ -285,7 +294,10 @@ write_log:                          @ r0 = card path; replaces the file with the
 
 INSTALL = """
 .ifdef ONE_SHOT
-.set CHECK_SELF, 0x60             @ work word after 16-byte V_HDR
+.set CHECK_SELF, 0x60             @ work words after the 16-byte V_HDR
+.set DIRSIZE, 0x64                @ directory size of the file require_absent found, -1 if none
+.set RECOVER, 0x68                @ 1: finishing an interrupted installation
+.set CARDBAK, 0x6c                @ card_backup's answer
 @ Take this program off the card, so it cannot run a second time. Called once the previous package is backed up (or
 @ already equals the new one) and before the internal storage changes. r0 = 0: the card file was this program and is gone.
 retire:
@@ -790,6 +802,11 @@ absent_byte:
     bne absent_next
     cmp r2, #0
     bne absent_byte
+.ifdef INSTALL_ONLY
+    ldr r6, [sp, #8]                @ the caller's r6: work area
+    ldr r3, [r0, #0x1c]             @ size, byte-swapped to BE by 0x5644c
+    str r3, [r6, #DIRSIZE]
+.endif
     b absent_stop
 absent_next:
     adds r0, #32
@@ -915,6 +932,131 @@ known:                              @ r0 = {size, sum}..., 0 -> r0 = 1 if the la
 3:  pop {r4}
     pop {r3}
     bx r3
+
+.ifdef INSTALL_ONLY
+card_backup:                        @ KOMABAK.BIN: r0 = 0 not there, 1 a whole earlier release (OLDSIZE, OLDSUM), 2 other
+    push {r7, lr}
+    STR r0, p_bak
+    bl exists
+    cmp r0, #0
+    bne 1f
+    STR r0, p_card
+    STR r1, n_bak
+    bl require_absent
+    cmp r0, #0
+    beq 3f
+    b 2f
+1:  STR r0, p_bak
+    bl sum_file
+    STR r0, t_prior
+    bl known
+    cmp r0, #0
+    beq 2f
+    ldr r1, [r6, #V_SIZE]
+    str r1, [r6, #V_OLDSIZE]
+    ldr r1, [r6, #V_SUM]
+    str r1, [r6, #V_OLDSUM]
+    b 3f
+2:  movs r0, #2
+3:  pop {r7}
+    pop {r3}
+    bx r3
+.ltorg
+
+@ r0 = path of a verified file -> r0 = 1 if the internal file is empty or a strict prefix of it, byte for byte. The bytes
+@ read must add up to the directory's size, so a file whose reading stops early is not taken for a short one.
+prefix_of:
+    push {r5, r7, lr}
+    sub sp, #8                      @ [sp] bytes of this chunk, then the answer; [sp,#4] bytes so far
+    adds r7, r0, #0
+    str r4, [r6, #DIRSIZE]
+    bl require_dst_absent
+    movs r1, #0
+    str r1, [sp, #4]
+    adds r0, r7, #0
+    FCALL OPEN
+    cmp r0, r4
+    beq prefix_no
+    adds r7, r0, #0
+    STR r0, p_dst
+    movs r1, #0
+    FCALL OPEN
+    cmp r0, r4
+    beq prefix_close
+    adds r5, r0, #0
+prefix_chunk:
+    adds r0, r5, #0
+    ldr r1, =IO
+    adds r1, r1, r6
+    ldr r2, =256
+    FCALL READ
+    str r0, [sp]
+    cmp r0, #0
+    blt prefix_bad
+    beq prefix_eof
+    adds r2, r0, #0
+    adds r0, r7, #0
+    ldr r1, =IO+256
+    adds r1, r1, r6
+    FCALL READ
+    ldr r2, [sp]
+    cmp r0, r2
+    bne prefix_bad
+    ldr r0, [sp, #4]
+    adds r0, r0, r2
+    str r0, [sp, #4]
+    ldr r0, =IO
+    adds r0, r0, r6
+    ldr r1, =IO+256
+    adds r1, r1, r6
+1:  subs r2, #1
+    ldrb r3, [r0, r2]
+    ldrb r4, [r1, r2]
+    cmp r3, r4
+    bne prefix_bad
+    cmp r2, #0
+    bne 1b
+    b prefix_chunk
+prefix_eof:
+    ldr r0, [sp, #4]
+    ldr r1, [r6, #DIRSIZE]
+    cmp r0, r1
+    bne prefix_bad
+    adds r0, r7, #0                 @ strict: the whole file goes on
+    ldr r1, =IO+256
+    adds r1, r1, r6
+    movs r2, #1
+    FCALL READ
+    cmp r0, #1
+    bne prefix_bad
+    str r0, [sp]
+    b 2f
+prefix_bad:
+    movs r0, #0
+    str r0, [sp]
+2:  movs r4, #0
+    mvns r4, r4
+    adds r0, r5, #0
+    FCALL CLOSE
+    cmp r0, #0
+    beq 3f
+prefix_close:
+    movs r0, #0
+    str r0, [sp]
+3:  adds r0, r7, #0
+    FCALL CLOSE
+    cmp r0, #0
+    bne prefix_no
+    ldr r0, [sp]
+    b 4f
+prefix_no:
+    movs r0, #0
+4:  add sp, #8
+    pop {r5, r7}
+    pop {r3}
+    bx r3
+.ltorg
+.endif
 
 loader_matches:                     @ r0 = 0 if the running firmware is one of the accepted Koma images
     push {r4, lr}
@@ -1126,7 +1268,11 @@ wrong_package:
     b m_res
 4:
 .ifdef ONE_SHOT
-    @ Only a known earlier release is replaced.
+    @ Only a known earlier release is replaced, or what an interrupted installation left.
+.ifdef INSTALL_ONLY
+    movs r0, #0
+    str r0, [r6, #RECOVER]
+.endif
     ldr r0, [r6, #V_PRESENT]
     cmp r0, #0
     beq backup_allowed
@@ -1134,6 +1280,32 @@ wrong_package:
     bl known
     cmp r0, #0
     bne backup_allowed
+.ifdef INSTALL_ONLY
+    bl card_backup
+    str r0, [r6, #CARDBAK]
+    STR r0, p_src
+    bl prefix_of
+    cmp r0, #0
+    beq 1f
+    ldr r0, [r6, #CARDBAK]
+    cmp r0, #2
+    bne interrupted
+    STR r0, r_backupfail
+    b m_res
+1:  ldr r0, [r6, #CARDBAK]
+    cmp r0, #1
+    bne unknown_prior
+    STR r0, p_bak
+    bl prefix_of
+    cmp r0, #0
+    beq unknown_prior
+interrupted:
+    ldr r0, [r6, #CARDBAK]
+    str r0, [r6, #V_BACKED]         @ with a backup on the card a failed copy still restores it
+    movs r0, #1
+    str r0, [r6, #RECOVER]
+    b disarm
+.endif
 unknown_prior:
     STR r0, r_unknown
     b m_res
@@ -1148,12 +1320,27 @@ backup_allowed:
     STR r0, r_backupfail
     b m_res
 5:
+.ifdef INSTALL_ONLY
+    ldr r0, [r6, #V_PRESENT]        @ nothing inside, but the previous release is on the card: also an interruption
+    cmp r0, #0
+    bne disarm
+    bl card_backup
+    cmp r0, #1
+    bne disarm
+    str r0, [r6, #V_BACKED]
+    str r0, [r6, #RECOVER]
+disarm:
+.endif
 .ifdef ONE_SHOT
     bl retire
     cmp r0, #0
     bne disarm_error
 .endif
     ldr r0, [r6, #V_BACKED]
+.ifdef INSTALL_ONLY
+    ldr r1, [r6, #RECOVER]
+    orrs r0, r1
+.endif
     cmp r0, #0
     beq 6f
     bl clear_dst
@@ -1177,6 +1364,14 @@ backup_allowed:
     bl matches
     cmp r0, #1
     bne 7f
+.ifdef INSTALL_ONLY
+    ldr r0, [r6, #RECOVER]
+    cmp r0, #0
+    beq 1f
+    STR r0, r_recovered
+    b m_res
+1:
+.endif
     STR r0, r_installed
     b m_res
 7:  cmp r7, #1                     @ no source / no destination: nothing created
@@ -1448,13 +1643,13 @@ def build() -> bytes:
     return _build(DATA)
 
 
-def _one_shot(mode: str, name: str, package: bytes, stock: bytes | None) -> bytes:
-    data = {**ONCE_DATA, "s_head": f"koma={name}\nversion=1\n"}
+def _one_shot(mode: str, name: str, package: bytes, stock: bytes | None, more=()) -> bytes:
+    data = {**ONCE_DATA, **dict(more), "s_head": f"koma={name}\nversion=1\n"}
     return _build(data, f".set ONE_SHOT, 1\n.set {mode}, 1\n", _tables(package, stock or fw.stock()))
 
 
 def build_once(package: bytes, stock: bytes | None = None) -> bytes:
-    return _one_shot("INSTALL_ONLY", "once", package, stock)
+    return _one_shot("INSTALL_ONLY", "once", package, stock, {"r_recovered": "recovered"})
 
 
 def build_remove(package: bytes, stock: bytes | None = None) -> bytes:

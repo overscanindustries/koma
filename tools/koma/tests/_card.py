@@ -160,7 +160,7 @@ def internal_memory(module):
     def script(m, ram):
         yield FORMAT_DRIVE, 0
         yield MOUNT_DRIVE, 0
-        yield ALLOC, POOL, ram, len(module), 0
+        yield ALLOC, POOL, ram, len(module) or 4, 0
         buf = m.u32(ram)
         m.uc.mem_write(buf, module)
         fd = yield OPEN, text(m, ram, "/IROM/GRMOD.BIN"), 0x200

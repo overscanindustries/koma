@@ -60,6 +60,7 @@ def test_no_feature_writes_what_another_reads_or_writes():
 
 def test_dist_release_is_this_source(tmp_path):
     """dist-release/ holds what `koma make-release` builds now: no stale package, pin or hash."""
+    import hashlib
     import json
     from pathlib import Path
     from koma import loader
@@ -68,8 +69,9 @@ def test_dist_release_is_this_source(tmp_path):
     make(tmp_path, tmp_path / "modules")
     fresh = {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
     modules = {k: (tmp_path / "modules" / n).read_bytes() for k, n in names().items()}
-    sums = fresh.pop("SHA256SUMS").decode().splitlines()
-    assert set(sums) <= set((dist / "SHA256SUMS").read_text().splitlines())
+    fresh.pop("SHA256SUMS")
+    listed = {ln.split()[1]: ln.split()[0] for ln in (dist / "SHA256SUMS").read_text().splitlines()}
+    assert listed == {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in dist.iterdir() if p.name[0] != "." and p.name != "SHA256SUMS"}
     for name, data in fresh.items():
         assert (dist / name).read_bytes() == data, name
     info = json.loads(fresh[f"koma-{KOMA_VERSION}.json"])
