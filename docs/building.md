@@ -44,25 +44,34 @@ PATH can be `qrflect3`, `gr-240.exe`, a zip holding `qrflect3`, or the bare payl
 A camera package:
 
 ```
-tools/koma/koma build --firmware <2.40 file> --features koma04 --opt telemetry.cp15=off -o koma04.grmod
-tools/koma/koma inspect koma04.grmod
-tools/koma/koma selfcheck koma04.grmod
-tools/koma/koma smoke koma04.grmod
+tools/koma/koma build --firmware <2.40 file> --features koma11 -o koma11.grmod
+tools/koma/koma inspect koma11.grmod
+tools/koma/koma selfcheck koma11.grmod
+tools/koma/koma smoke koma11.grmod
 ```
 
-`--opt telemetry.cp15=off` is required for every camera build (CP15 reads have frozen the camera at boot); `koma build` defaults to `cp15=on`. `--features` takes feature names, named sets, or both, comma-separated. `--opt FEATURE.OPTION=VALUE` is repeatable and the feature must be in the build. `--resident pool|static[:ADDR]` overrides where the resident block goes (`koma04` defaults to static at `0x3dae00`). `--source FILE` also writes the generated assembly.
+Never enable `telemetry.cp15` for a camera: CP15 reads freeze it at boot. `--features` takes feature names, named sets, or both, comma-separated. `--opt FEATURE.OPTION=VALUE` is repeatable and the feature must be in the build. `--resident pool|static[:ADDR]` overrides where the resident block goes (`koma11` is static). `--source FILE` also writes the generated assembly.
+
+One command rebuilds everything a release ships:
+
+```
+KOMA_FIRMWARE=<Ricoh 2.40 qrflect3> tools/koma/koma make-release -o dist-release --modules build
+```
+
+Then put the new files in the browser installer:
+
+```
+python3 tools/komaset/web/bundle_install.py
+```
 
 Named sets:
 
 | Set | Contents |
 |---|---|
-| `koma04` | The current set: menu, focus/exposure/display rows, looks, SELECT, GRAIN/VIGNETTE, preview, tether, live view, ksettings, peaking, `waitdiag` (temporary diagnostic), stall fix, faster RAW saving (`fastraw`), settings rows, settings I/O, telemetry |
-| `koma04-lite` | `koma04` without `ksettings`, `peaking`, `waitdiag` |
-| `koma03`, `koma03io`, `koma03sio`, `koma03lv` | An earlier set (looks, GRAIN/VIGNETTE, preview) and its settings-I/O and live-view variants |
-| `koma02`, `koma01` | Smaller, earlier sets |
-| `drop1`..`drop3`, `probe` | Early drops and the color-register probe |
+| `koma11` | Koma 1.1, the release |
+| Others (`koma list`) | Earlier and test sets |
 
-With no `--features`, `build` uses an old three-feature default (`tone-r3,snap15,recipe-slots`). `koma04w` (`koma04` plus `widefs` for SDHC/SDXC) is built by `analysis/sdhc/bundle/build.py`, because `widefs` is not a registered feature ([install](manual-install.md#install-koma)).
+With no `--features`, `build` uses an old three-feature default (`tone-r3,snap15,recipe-slots`).
 
 `smoke` boots the loader image with the package as `GRMOD.BIN`, formats the modelled memory through the native menu, takes one shot and stops after develop. Per feature it checks that the loader called the package, the install status is 1, every record is in RAM, every hook ran, and the feature's own checks pass. Hooks the shot cannot reach are reported as SKIP; unit tests cover them. A smoke pass is `EMU` evidence only.
 

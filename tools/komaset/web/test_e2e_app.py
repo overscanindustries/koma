@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE.parent))
 
 import komabridge as KB  # noqa: E402
 import komaset  # noqa: E402
-from mockcard import MockBody, koma_cur, block_checksum, DEMO_CUR  # noqa: E402
+from mockcard import MockBody, koma_cur, block_checksum, DEMO_CUR, MOCK_TAG, MOCK_TAG_10  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -84,10 +84,10 @@ def other_value(field_name: str, block: bytes) -> int:
 
 
 class Bridge:
-    def __init__(self, scale=0.25, plugged=True, port=0, koma=True):
-        # koma: the simulated camera runs Koma (PARAM.CUR with the KOMA header, the look store with MONO active, KSIO,
-        # MENU LAYOUT GR II); koma=False is a stock camera
-        self.body = MockBody(tether=True, reboot_s=2.0, koma=koma).hw_timings(scale)
+    def __init__(self, scale=0.25, plugged=True, port=0, koma=True, tag=MOCK_TAG):
+        # koma: the simulated camera runs Koma (PARAM.CUR with the KOMA header, the look store with MONO active, KSIO with
+        # the release tag); koma=False is a stock camera
+        self.body = MockBody(tether=True, reboot_s=2.0, koma=koma, koma_tag=tag).hw_timings(scale)
         if not plugged:
             self.body.unplug()
         self.link = KB.Link(KB.MockBackend(self.body))
@@ -217,7 +217,7 @@ class AppE2E(unittest.TestCase):
             pg.click("a[data-settings=camera]")
         self.wait(pg, "() => document.querySelectorAll('[data-row]').length > 10", 15, "the camera menu")
         tabs = pg.eval_on_selector_all("[role=tab]", "els => els.map(e => e.textContent.trim())")
-        self.assertEqual(tabs[:3], ["SHOOTING", "KEY CUST.", "SETUP"])  # MENU LAYOUT = GR II on the simulated camera
+        self.assertEqual(tabs[:3], ["SHOOTING", "CUSTOM", "SETUP"])
         # a Koma look is active (MONO): IMG SET shows its name, as Shoot does, and is changed in Looks
         self.assertEqual(pg.inner_text("[data-row=img_set] .val").strip(), "MONO")
         self.assertNotIn("RECIPE", pg.inner_text("main").upper())
@@ -462,7 +462,7 @@ class AppE2E(unittest.TestCase):
         br = self.bridge()
         pg = self.page(br)
         pg.goto(br.url + "legacy#edit")
-        self.assertEqual(pg.title(), "Koma Setup")
+        self.assertTrue(pg.title().startswith("Koma Setup"))
         self.wait(pg, "() => typeof BR === 'object' && BR.state === 'cam'", 15, "the old page sees the camera")
 
     # ---------------------------------------------------------------- D1 fix pass: Apply correctness and the other flows
@@ -599,8 +599,91 @@ class AppE2E(unittest.TestCase):
         self.assertEqual(cur[0x0D0:0x0D4], spare[0x0D0:0x0D4])  # the second GR's own lens data stays
         self.assertEqual(cur[0x070:0x074], spare[0x070:0x074])  # and its file numbers
 
-    def test_koma_mode_layout_follows_the_camera(self):
+    def test_copy_from_koma_10_stores_the_looks_the_11_way(self):
+        """Koma 1.0's ADJ. row byte means the opposite on 1.1, and STANDARD's values are 1.0's alone: the copy converts the
+        one and leaves the other out. Settings with looks in an unknown format are not copied at all."""
+        import tempfile
         br = self.bridge()
+        old = bytearray(koma_cur(SPARE_CUR.read_bytes(), tag=MOCK_TAG_10))
+        old[0xA18:0xA1C] = bytes([0x02, 0, 0, 0x02 ^ 0x5A])            # the ADJ. dial has SHINJUKU alone: MONO is off
+        old[0x8CE] = 1                                                  # 1.0: MONO's row, OFF
+        old[0xA1C:0xA28] = bytes([1, 7, 4, 4, 4, 3, 3, 3, 2, 0, 0xA5, 0])
+        old[0xFFC:] = block_checksum(old)
+        odd = bytearray(old)
+        odd[0x903] = ord("4")
+        odd[0xFFC:] = block_checksum(odd)
+        tmp = Path(tempfile.mkdtemp()) / "PARAM.CUR"
+        before = br.body.card["/EXT0/PARAM.CUR"]
+        for data, refused in ((odd, True), (old, False)):
+            tmp.write_bytes(bytes(data))
+            pg = self.page(br, "#/settings/copy")
+            pg.set_input_files("[data-testid=copy-from-file]", str(tmp))
+            pg.get_by_role("button", name="Next").click()
+            self.wait(pg, "() => !!document.querySelector('[data-testid=copy-to]')", 20, "the camera read by itself")
+            pg.get_by_role("button", name="Next").click()
+            if refused:
+                self.wait(pg, "() => !!document.querySelector('[data-testid=copy-refused]')", 10, "the refusal")
+                self.assertEqual(pg.get_by_role("button", name="Send to the connected GR").count(), 0)
+                self.assertEqual(pg.get_by_role("button", name="Save to card").count(), 0)
+                continue
+            if pg.locator("[data-testid=copy-anyway]").count():
+                pg.click("[data-testid=copy-anyway]")
+            pg.get_by_role("button", name="Send to the connected GR").click()
+            self._apply_done(pg, 60, "copied")
+        cur = br.body.card["/EXT0/PARAM.CUR"]
+        self.assertEqual(cur[0xA18:0xA1C], bytes(old[0xA18:0xA1C]))
+        self.assertEqual(cur[0x8CE], 0)                                 # 1.1: OFF
+        self.assertEqual(cur[0xA1C:0xA28], before[0xA1C:0xA28])
+        self.assertEqual(cur[0x8D5:0x8DC], MOCK_TAG)
+
+    def test_a_damaged_backup_is_refused(self):
+        import tempfile
+        br = self.bridge()
+        pg = self.page(br, "#/settings/backup")
+        self.wait(pg, "() => !!document.querySelector('[data-testid=backup]')", 20, "the backup button")
+        bad = bytearray(br.body.card["/EXT0/PARAM.CUR"])
+        bad[0x059] ^= 1
+        tmp = Path(tempfile.mkdtemp()) / "GR-settings.dat"
+        tmp.write_bytes(bytes(bad))
+        pg.set_input_files("[data-testid=restore-file]", str(tmp))
+        self.text(pg, "This file is damaged")
+        self.assertEqual(pg.get_by_role("button", name="Restore to camera").count(), 0)
+
+    def test_apply_says_when_a_photo_or_remote_control_holds_the_camera(self):
+        """The bridge refuses to send settings (409) or to restart while a photo is unresolved: the sheet says which."""
+        br = self.bridge()
+        pg = self.page(br, "#/settings/camera")
+        self.wait(pg, "() => document.querySelectorAll('[data-row]').length > 5", 20, "the camera menu")
+        pg.click("[data-row=iso] button.head")
+        want = pg.eval_on_selector("[data-row=iso] select", "s => [...s.options].map(o => o.value).find(v => v !== s.value)")
+        pg.select_option("[data-row=iso] select", want)
+        held = {"status": 409, "json": {"error": "The last photo is not confirmed yet.", "code": "shot_pending"}}
+        hold = lambda route: route.fulfill(**held) if route.request.method == "POST" else route.continue_()  # noqa: E731
+        for url, line in (("**/settings", "Nothing was sent."), ("**/reboot", "The settings are on the card.")):
+            pg.route(url, hold)
+            pg.click("[data-testid=pending-bar] >> text=Apply to camera")
+            self._status(pg, "still saving a photo", 30, "the reason")
+            self.assertIn(line, pg.inner_text("[data-testid=apply-sheet]"))
+            self.assertEqual(br.body.poff_count, 0)
+            pg.click("[data-testid=apply-sheet] >> text=Close")
+            pg.unroute(url)
+
+    def test_koma_mode_on_koma_11_has_one_menu(self):
+        br = self.bridge()
+        pg = self.page(br, "#/settings/mode")
+        self.wait(pg, "() => !!document.querySelector('[data-k=\"koma_features:0\"]')", 20, "Koma mode")
+        self.assertEqual(pg.locator("legend").all_inner_texts(), ["KOMA FEATURES"])
+        # an old MENU LAYOUT value changes nothing
+        set_camera(br.body, with_byte(br.body.card["/EXT0/PARAM.CUR"], 0x8BB, 0))
+        pg.goto(br.url + "#/settings/camera")
+        self.wait(pg, "() => document.querySelectorAll('[data-row]').length > 5", 20, "the camera menu")
+        tabs = pg.eval_on_selector_all("[role=tab]", "els => els.map(e => e.textContent.trim())")
+        self.assertEqual(tabs[:3], ["SHOOTING", "CUSTOM", "SETUP"])
+        first = pg.locator("[data-row] .camlabel").first.inner_text().split("\n")[0].strip()
+        self.assertEqual(first, "IMAGE CONTROL")
+
+    def test_koma_mode_layout_follows_a_koma_10_camera(self):
+        br = self.bridge(tag=MOCK_TAG_10)
         pg = self.page(br, "#/settings/mode")
         self.wait(pg, "() => !!document.querySelector('[data-k=\"menu_layout:0\"]')", 20, "Koma mode")
         self.assertEqual(pg.locator("legend").all_inner_texts()[:2], ["MENU LAYOUT", "KOMA FEATURES"])  # each name once
@@ -624,13 +707,12 @@ class AppE2E(unittest.TestCase):
         br = self.bridge(koma=False)
         pg = self.page(br, "#/settings/mode")
         self.wait(pg, "() => !!document.querySelector('[data-testid=needs-koma]')", 20, "the needs-Koma notice")
-        self.assertTrue(pg.eval_on_selector("[data-k='menu_layout:2']", "e => e.disabled"))
+        self.assertTrue(pg.eval_on_selector("[data-k='koma_features:0']", "e => e.disabled"))
         self.assertEqual(pg.locator("[data-testid=pending-bar]").count(), 0)
-        # GR II when the setting cannot be read
         pg.goto(br.url + "#/settings/camera")
         self.wait(pg, "() => document.querySelectorAll('[data-row]').length > 5", 20, "the camera menu")
         self.assertEqual(pg.eval_on_selector_all("[role=tab]", "els => els.map(e => e.textContent.trim())")[:3],
-                         ["SHOOTING", "KEY CUST.", "SETUP"])
+                         ["SHOOTING", "CUSTOM", "SETUP"])
 
     def test_lands_on_overview_and_runs_nothing_on_the_camera(self):
         """The app opens on Overview, the camera at rest. No live view, no remote control, no
@@ -668,7 +750,7 @@ class AppE2E(unittest.TestCase):
         self.wait(pg, "() => !!document.querySelector('[data-testid=keyboard]')", 15, "Advanced")
         self.assertEqual(pg.locator("[data-testid=update-legacy]").count(), 0)
         pg.goto(br.url + "legacy")                          # a checkout still serves it; an installed Koma does not
-        self.wait(pg, "() => document.title === 'Koma Setup'", 15, "the old page")
+        self.wait(pg, "() => document.title.startsWith('Koma Setup')", 15, "the old page")
         self.assertTrue(pg.evaluate("() => navigator.serviceWorker.ready.then(() => true)"))
         self.wait(pg, "async () => (await caches.keys()).includes('koma-setup-v2') && "
                       "(await (await caches.open('koma-setup-v2')).keys()).length >= 2", 15, "the old page's offline cache")
@@ -678,7 +760,7 @@ class AppE2E(unittest.TestCase):
         self.offline = True
         pg.context.set_offline(True)
         pg.goto(br.url + "legacy")                          # the old page still opens offline
-        self.assertEqual(pg.title(), "Koma Setup")
+        self.assertTrue(pg.title().startswith("Koma Setup"))
         pg.context.set_offline(False)
         self.offline = False
 

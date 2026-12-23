@@ -28,7 +28,7 @@
   const showBar = $derived(sub === 'camera' || sub === 'mode' || sub === 'advanced');
   const hasPending = $derived.by(() => { void S.rev; return pending().length > 0 || B.blk && B.orig && B.blk.some((x, i) => x !== B.orig[i]); });
   const LEDE = {
-    mode: 'How the camera lays out its menu, and how much of Koma runs.',
+    mode: 'How much of Koma runs on the camera.',
     copy: "One GR's settings onto another. Each camera keeps its own lens data and counters.",
     advanced: 'The 4 KB settings block, field by field and byte by byte.',
   };

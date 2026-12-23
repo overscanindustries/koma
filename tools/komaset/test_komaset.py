@@ -44,6 +44,76 @@ class T(unittest.TestCase):
         p.write_bytes(bytes(data)) if isinstance(data, (bytes, bytearray)) else p.write_text(data)
         return str(p)
 
+    def test_card_report_distinguishes_marker_failure_from_import_failure(self):
+        import verify_session as vs
+
+        b = synth()
+        b[0x8D0:0x8DD] = b"KSIO\x01Rev024M\x01"
+        for flag, verdict in ((0, vs.OK), (1, vs.ATT)):
+            b[0x8DE] = flag
+            K.set_checksum(b, self.m)
+            self.w("PARAM.CUR", b)
+            lines = []
+            self.assertEqual(vs.section_cur(self.d, lines, None, None)[0], verdict, lines)
+            self.assertIn("OK (import applied)", " ".join(lines))
+            self.assertEqual("marker write" in " ".join(lines), bool(flag))
+
+    def test_look_store_mismatch_cannot_be_forced(self):
+        t, s = synth(), synth()
+        t[0x900:0x908] = b"RCP6" + bytes([6, 1, 2, 20])
+        out = self.d / "out"
+        for header in (b"RCP4" + bytes([4, 1, 2, 13]), b"RCP6" + bytes([6, 1, 2, 21]), bytes(8)):
+            s[0x900:0x908] = header
+            rc, _, err = run("merge", "--force", "--target", self.w("t", t), "--source", self.w("s", s), "-o", str(out))
+            self.assertEqual(rc, 2)
+            self.assertIn("looks in different formats", err)
+            self.assertFalse(out.exists())
+
+    @staticmethod
+    def looks(tag, act=1, imgset=3):
+        b = synth()
+        b[0x8B0:0xA40] = bytes(0xA40 - 0x8B0)
+        b[0x8B0:0x8B5] = b"KOMA\x01"
+        b[0x8D0:0x8D5], b[0x8D5:0x8DC] = b"KSIO\x01", tag.ljust(7, b"\0")
+        b[0x900:0x908] = b"RCP6" + bytes([6, 1, 1, 20])
+        b[0x8C0], b[0x030] = act, imgset
+        return b
+
+    def test_look_layout_follows_the_release_tag(self):
+        for tag, want in ((b"240K1.0", K.LOOKS_10), (b"240K1.1", K.LOOKS_11), (b"240K1.2", None), (b"240K2.0", None),
+                          (b"240K2", None), (b"Rev024M", None), (b"Rev0240", None)):
+            self.assertEqual(K.look_layout(self.looks(tag)), want, tag)
+        self.assertIsNone(K.look_layout(synth()))
+        b = self.looks(b"240K1.1")
+        b[0x8D0] = 0            # no KSIO sub-header
+        self.assertIsNone(K.look_layout(b))
+
+    def test_merge_converts_looks_between_10_and_11(self):
+        old, new = self.looks(b"240K1.0", act=21, imgset=1), self.looks(b"240K1.1", act=2)
+        m = 0b101 | 1 << 20                              # MONO, HICON B&W and STANDARD
+        old[0xA18:0xA1C] = bytes([m & 255, m >> 8 & 255, m >> 16, (m & 255) ^ (m >> 8 & 255) ^ (m >> 16) ^ 0x5A])
+        old[0xA1C:0xA28] = bytes(range(12))              # STANDARD's record: 1.1 does not read it
+        old[0x910] = 77                                  # a look record: carries over as it is
+        old[0x8CA], old[0x8CB] = 1, 1
+        new[0xA38:0xA40] = bytes([5, 250, 3, 0x4B] * 2)
+        out = self.d / "m.dat"
+        rc, _, err = self.runreal("merge", "--target", self.w("t", new), "--source", self.w("s", old), "-o", str(out))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("converted from the Koma 1.0 format to the Koma 1.1 format", err)
+        got = out.read_bytes()
+        self.assertEqual((got[0x8C0], got[0x030], got[0x8CE], got[0x910]), (0, 1, 1, 77))
+        self.assertEqual(got[0xA18:0xA1C], bytes(old[0xA18:0xA1C]))
+        self.assertEqual(got[0xA1C:0xA28], bytes(new[0xA1C:0xA28]))
+        self.assertEqual(K.adj_choices(got), {0, 1, 3})
+        self.assertEqual(got[0xA38:0xA40], bytes(8))
+        self.assertEqual(got[0x8CA:0x8CC], bytes(2))
+        # and back: the same choices, the 1.0 camera's own STANDARD record kept
+        rc, _, err = self.runreal("merge", "--target", self.w("t", old), "--source", str(out), "-o", str(self.d / "b"))
+        self.assertEqual(rc, 0, err)
+        back = (self.d / "b").read_bytes()
+        self.assertEqual(back[0xA14:0xA40], bytes(old[0xA14:0xA40]))
+        self.assertEqual((back[0x8C0], back[0x8CE]), (0, 0))
+
     def test_round_trip(self):
         b = synth()
         src = self.w("a.cur", b)
@@ -191,6 +261,16 @@ class T(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = K.main(["--map", self.REAL_MAP, *argv])
         return rc, out.getvalue(), err.getvalue()
+
+    def test_labels_and_fields_of_earlier_dumps(self):
+        m = K.Map(self.REAL_MAP)
+        for name, label, value in (("save_to_card", "SAVED", 2), ("save_to_card", "FAILED", 3),
+                                   ("recipe_rcp_active", "OFF", 0), ("koma_features", "ESSENTIALS", 1),
+                                   ("auto_iso_max", "STOCK", 0), ("auto_iso_slow_shutter", "STOCK", 0),
+                                   ("recipe_rp_adjlever", "ON", 0), ("recipe_rp_adjlever", "OFF", 1)):
+            self.assertEqual(m.by_name[name].parse(label), bytes([value]), (name, label))
+        self.assertEqual((m.by_name["recipe_record_21"].offset, m.by_name["recipe_record_21"].size), (0xA1C, 12))
+        self.assertIn((0x8CA, 2), [(off, size) for off, size, _ in m.exclude])
 
     def test_real_check(self):
         rc, out, _ = self.runreal("check", str(self.REAL))

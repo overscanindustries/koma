@@ -11,6 +11,7 @@ export const TAB_ID = Math.random().toString(36).slice(2, 10);
 // A fresh boot arms in under a second, a second session can take about 20 s (the bridge waits up
 // to 30 s). The request gets 45 s and a ticking line shows meanwhile; nothing is called a failure before the bridge says so.
 const ARM_TIMEOUT = 45000, SHOOT_TIMEOUT = 100000;
+const SHOTS_KEPT = 12;       // photos kept on screen, each with its JPEG
 // Its status line carries Try again (it calls sync), so the sentence does not say it.
 export const NOT_AWAKE = 'The camera did not wake for remote control in 30 seconds. If the camera shows its menu, close it first. '
   + 'If it still does not wake, unplug the cable, restart the camera, then plug it in again.';
@@ -21,7 +22,7 @@ export const sh = $state({
   wakeS: -1,            // seconds waking (-1: not waking)
   wakeFailed: false,    // the last wake ended without the camera armed: the shutter waits for Try again
   status: '', error: '', replies: [],
-  shots: [], cur: null,
+  shots: [], cur: null, count: 0,   // the newest photos of this session, and how many there were
   // live view
   lvOn: false, lvWant: true, lvSeen: false, lvMode: 1, lvPaused: false, lvOver: '', lvFps: 0, lvRate: '',
   held: '',            // the last live frame (a data URL), kept on screen at 0.6 while the camera is away
@@ -139,9 +140,16 @@ export function sync() {
 // ---------- shutter
 // Every photo of this session keeps the time it arrived on this computer (the camera's own clock may never have been
 // set), for the photo sheet's title.
-function notePhoto(p) { p.at = p.at || Date.now(); sh.shots = [p, ...sh.shots.filter(q => q.path !== p.path)]; sh.cur = p; }
+function notePhoto(p) {
+  p.at = p.at || Date.now();
+  if (!sh.shots.some(q => q.path === p.path)) p.n = ++sh.count;
+  const all = [p, ...sh.shots.filter(q => q.path !== p.path)];
+  all.slice(SHOTS_KEPT).forEach(dropPhoto);
+  sh.shots = all.slice(0, SHOTS_KEPT); sh.cur = p;
+}
+function dropPhoto(p) { if (p.src) { URL.revokeObjectURL(p.src); p.src = ''; } }
 // The line under the shutter at rest: the session count, when there is one.
-const sessionLine = () => (sh.shots.length ? plural(sh.shots.length, 'photo', 'photos') + ' this session.' : '');
+const sessionLine = () => (sh.count ? plural(sh.count, 'photo', 'photos') + ' this session.' : '');
 let focusTimer = null;
 export function photoUrl(p) { return p.src || ''; }
 
@@ -170,7 +178,19 @@ export async function press(full) {
       sh.status = sessionLine();
     } else if (d.outcome === 'no_file') {
       sh.status = '';
-      sh.error = 'No photo arrived. The shutter did not fire; shooting from here needs Koma with the tether feature.';
+      sh.error = 'No photo arrived. If the camera was focusing or saving, wait, then check its last photo before trying again.';
+      sh.replies = d.replies || [];
+    } else if (d.outcome === 'unsettled') {
+      sh.status = '';
+      sh.error = 'The camera has not finished. Close any open menu, wait until it stops writing to the card, then check its last photo before trying again.';
+      sh.replies = d.replies || [];
+    } else if (d.outcome === 'incomplete') {
+      sh.status = '';
+      sh.error = 'The camera did not finish saving the photo in time. Wait, then check its last photo.';
+      sh.replies = d.replies || [];
+    } else if (d.outcome === 'no_state') {
+      sh.status = '';
+      sh.error = 'The shutter was not pressed. Shooting from here needs a Koma that reports when the camera is ready.';
       sh.replies = d.replies || [];
     } else if (d.outcome === 'not_armed') {
       sh.status = ''; sh.armed = false; sh.wakeFailed = true; sh.error = NOT_AWAKE; sh.replies = d.replies || [];
@@ -369,7 +389,8 @@ export function ivText(st) {
   let text = 'Photo ' + st.done + ' of ' + st.count;
   if (st.failed) text += ', ' + st.failed + ' did not arrive';
   if (st.running && st.next_in_s != null && st.next_in_s >= 0.5) text += ' · Next in ' + Math.ceil(st.next_in_s) + ' s';
-  if (!st.running && st.ended) text += ' · ' + ({finished: 'Done', cancelled: 'Stopped', 'tether stopped': 'Stopped', 'camera lost': 'Camera disconnected'}[st.ended] || 'Stopped');
+  if (!st.running && st.ended) text += ' · ' + ({finished: 'Done', cancelled: 'Stopped', 'tether stopped': 'Stopped', 'camera lost': 'Camera disconnected',
+    unsettled: 'Stopped. The camera has not finished; check its last photo', no_state: 'Stopped. The camera does not report when it is ready'}[st.ended] || 'Stopped');
   return text;
 }
 export async function ivStart(every, count) {
@@ -421,7 +442,7 @@ function lookFrom(cam) {
   const v = cam[XP_IMG];
   if (f && f.values[v] !== undefined) {
     const n = clean(f.values[v]);
-    return {name: n === 'NORMAL' ? 'STANDARD' : n, kind: 'stock'};  // NORMAL is shown as STANDARD (Look IA)
+    return {name: n === 'NORMAL' ? 'STANDARD' : n, kind: 'stock'};  // NORMAL is shown as STANDARD
   }
   return null;
 }

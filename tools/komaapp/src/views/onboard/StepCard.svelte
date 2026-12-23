@@ -153,8 +153,8 @@
     record ? 'Card folder: ' + (record.folder || '--') : '',
     ...(record ? record.files.map(f => f.name + ': ' + f.bytes + ' bytes, SHA-256 ' + f.sha.slice(0, 8) + ', read back') : []),
     record && record.removed.length ? 'Removed: ' + record.removed.join(', ') : '',
-    trip === 3 ? 'Reads IRODUMP.TXT (the installer’s record: result=installed or same, the copy valid and Koma ' + version + '’s size, end=1); removes GRMOD.BIN (the installer) and KOMAPKG.BIN, so the card no longer hides /IROM.'
-      : irom ? 'Writes GRMOD.BIN (the /IROM installer, irodump) and KOMAPKG.BIN (Koma ' + version + ')' + (mode === 'install' ? '; removes QRFLECT3' : '') + ', and an old IRODUMP.TXT, KOMALOG.TXT, KOMARM.TXT and KOMALS.TXT.'
+    trip === 3 ? 'Reads IROMINST.TXT (the installer’s record: result=installed, recovered or same, the copy valid with Koma ' + version + '’s size and checksum, end=1); removes KOMAPKG.BIN, and GRMOD.BIN if it is still there.'
+      : irom ? 'Writes GRMOD.BIN (the installer, which runs once) and KOMAPKG.BIN (Koma ' + version + ')' + (mode === 'install' ? '; removes QRFLECT3' : '') + ', and an old IROMINST.TXT, KOMALOG.TXT, KOMARM.TXT and KOMALS.TXT. Saves IROMINST.TXT and KOMABAK.BIN to this computer first; a KOMABAK.BIN that is not a complete earlier release becomes KOMABAK.OLD.'
       : mode === 'install' && trip === 1 ? 'Writes QRFLECT3 (the Koma 1.0 firmware: SD/SDHC driver and /IROM fallback, tag 240K1.0, built here from Ricoh’s file), alone on the card; removes an old GRMOD.BIN, so the first start after the update runs the firmware by itself.'
       : mode === 'install' ? 'Writes GRMOD.BIN (Koma ' + version + '); removes QRFLECT3 and KOMALOG.TXT, so the log after the restart is new.'
       : mode === 'update' ? 'Writes GRMOD.BIN (Koma ' + version + '); removes KOMALOG.TXT, so the log after the restart is new.'

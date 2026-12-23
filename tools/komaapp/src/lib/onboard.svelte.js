@@ -35,7 +35,7 @@ export const PLANS = {
 // 'irom', the camera's internal memory, so Koma starts with any card, 64 GB too. The /IROM route is the existing card
 // installer (docs/install.md "Internal memory"): the installer as
 // GRMOD.BIN and the package as KOMAPKG.BIN on the 2 GB card, one start of about a minute ('run'), then the card back
-// here: Koma reads IRODUMP.TXT and takes the installer off ('card3'), so it cannot hide /IROM. No USB write.
+// here: Koma reads IROMINST.TXT and takes the setup files off ('card3'). No USB write.
 export const FLASH = 8;
 export const FLASH_COMMIT = 5;   // ▶ then MENU/OK: the press that starts the write, the point of no return
 export const FLASH_RUNS = 6;     // the camera writes its firmware; nothing to press
@@ -289,7 +289,7 @@ export async function readPackage() {
   const p = info.package;
   if (!p) return null;
   if (p.ready === false) {
-    const facts = {bytes: null, sha: p.published_sha256, size: p.bytes, name: p.name, version: p.version, build: p.build_id,
+    const facts = {bytes: null, sha: p.published_sha256, size: p.bytes, sum: p.sum, name: p.name, version: p.version, build: p.build_id,
       supersedes: p.supersedes || [], minFirmware: p.min_firmware_gen || 1};
     if (st.active && (!st.pkg || st.pkg.build !== facts.build)) { st.pkg = pkgFacts(facts); save(); }
     return facts;
@@ -302,7 +302,7 @@ export async function readPackage() {
   if (p.published_sha256 && sha !== p.published_sha256) throw Object.assign(new Error('package fingerprint'), {why: 'fetch'});
   const m = parseModule(bytes);
   // the release is the bridge's record of this package (its header string can predate the release number)
-  mem.pkg = {bytes, sha, size: bytes.length, name: p.name, version: p.version || (m ? m.version : null), build: m ? m.build : null,
+  mem.pkg = {bytes, sha, size: bytes.length, sum: p.sum, name: p.name, version: p.version || (m ? m.version : null), build: m ? m.build : null,
     supersedes: p.supersedes || [], minFirmware: p.min_firmware_gen || (m ? m.minFirmware : 1)};
   if (st.active && (!st.pkg || st.pkg.build !== mem.pkg.build)) { st.pkg = pkgFacts(mem.pkg); save(); }
   return mem.pkg;
@@ -353,27 +353,32 @@ export async function installerFile() {
   const i = info.installer;
   if (!i) throw Object.assign(new Error('no installer'), {why: 'fetch'});
   const r = await bridgeFetch(i.route, {timeout: 60000});
+  if (r.status === 409) throw Object.assign(new Error('no stock'), {why: 'stock'});
   if (!r.ok) throw Object.assign(new Error('installer ' + r.status), {why: 'fetch'});
   const bytes = new Uint8Array(await r.arrayBuffer());
   const sha = await sha256(bytes);
   if (sha !== i.published_sha256) throw Object.assign(new Error('installer fingerprint'), {why: 'fetch'});
-  mem.installer = {bytes, sha};
+  mem.installer = {bytes, sha, previous: i.previous || []};
   return mem.installer;
 }
 
-// The installer's log (IRODUMP.TXT, 'key=value' lines): null when
-// /IROM holds this package (result installed or same, the copy valid and its size this package's, end=1), else why not.
-export function iromVerdict(text, size) {
+// The installer's log (IROMINST.TXT, 'key=value' lines): null when /IROM holds this package (result installed,
+// recovered or same, the copy valid with this package's size and checksum, end=1), else why not.
+export function iromVerdict(text, size, sum) {
   if (text === null || text === undefined) return 'irom-none';
   const kv = {};
   for (const line of String(text).split(/\r?\n/)) {
     const m = /^([a-z_]+)=(\S*)/.exec(line.trim());
     if (m && !(m[1] in kv)) kv[m[1]] = m[2];
   }
-  if (kv.end !== '1') return 'irom-none';
+  if (kv.end !== '1' || kv.koma !== 'once' || kv.version !== '1' || kv.mode !== 'install') return 'irom-none';
   if (kv.result === 'unmounted') return 'irom-unmounted';
-  if (kv.result === 'verify_fail') return 'irom-verify';
-  if ((kv.result === 'installed' || kv.result === 'same') && kv.dst_valid === '1' && Number(kv.dst_size) === size) return null;
+  if (kv.result === 'restored') return 'irom-restored';
+  if (kv.result === 'verify_fail' || kv.result === 'restore_fail') return 'irom-verify';
+  if (kv.result === 'unknown_prior') return 'irom-unknown';
+  if (kv.result === 'backup_fail') return 'irom-backup';
+  const at = (kv.result === 'installed' || kv.result === 'recovered') && kv.copy_rc === '0' ? 'dst' : kv.result === 'same' ? 'dst_before' : null;
+  if (at && kv[at + '_valid'] === '1' && Number(kv[at + '_size']) === size && kv[at + '_sum'] === sum) return null;
   return 'irom-refused';
 }
 
@@ -393,8 +398,9 @@ export async function sendStock(file) {
 //   update           the package; KOMALOG.TXT goes
 //   official         Ricoh's QRFLECT3; Koma's files go (PARAM.CUR backed up first)
 // With st.where 'irom', the package trip writes the installer as GRMOD.BIN and the package as KOMAPKG.BIN (and takes
-// off an old IRODUMP.TXT, and KOMARM.TXT / KOMALS.TXT, which would turn the install into a removal or a listing);
-// trip 3 reads IRODUMP.TXT (check) and takes the installer and KOMAPKG.BIN off.
+// off an old IROMINST.TXT, KOMARM.TXT and KOMALS.TXT, beside which the installer refuses to run). The same trip
+// finishes an interrupted installation (onboardCard.js rescue). Trip 3 reads IROMINST.TXT (check) and takes
+// KOMAPKG.BIN off, and the installer if it is still there.
 async function packageFile() {
   const p = await readPackage();
   if (!p) throw Object.assign(new Error('no package'), {why: 'fetch'});
@@ -408,14 +414,14 @@ export async function cardJob(mode, trip = 1, where = st.where) {
     const p = await readPackage();
     if (!p) throw Object.assign(new Error('no package'), {why: 'fetch'});
     return {flash: false, files, remove: ['GRMOD.BIN', 'KOMAPKG.BIN'],
-      check: {name: 'IRODUMP.TXT', test: text => iromVerdict(text, p.size)}};
+      check: {name: 'IROMINST.TXT', test: text => iromVerdict(text, p.size, p.sum)}};
   }
   if (pkgTrip && where === 'irom') {
     const [i, p] = await Promise.all([installerFile(), packageFile()]);
-    files.push({name: 'GRMOD.BIN', bytes: i.bytes, sha: i.sha}, {name: 'KOMAPKG.BIN', bytes: p.bytes, sha: p.sha});
+    files.push({name: 'KOMAPKG.BIN', bytes: p.bytes, sha: p.sha}, {name: 'GRMOD.BIN', bytes: i.bytes, sha: i.sha});
     if (mode === 'install') remove.push('QRFLECT3');
-    remove.push('KOMALOG.TXT', 'IRODUMP.TXT', 'KOMARM.TXT', 'KOMALS.TXT');
-    return {flash: false, files, remove};
+    remove.push('KOMALOG.TXT', 'IROMINST.TXT', 'KOMARM.TXT', 'KOMALS.TXT');
+    return {flash: false, retry: i.previous, files, remove};
   }
   if (mode === 'install' && trip === 1) {
     const k = await firmwareFile('koma');

@@ -26,6 +26,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "bridge"))
@@ -292,7 +293,7 @@ class OnboardE2E(unittest.TestCase):
         self.assertEqual(pg.inner_text("[data-testid=step-sub]").strip().upper(), "9 OF 10")
         self.assertEqual(self.lead(pg), "Put the card in this computer again.")
         facts = pg.inner_text("[data-testid=card-facts]")
-        self.assertIn("Koma 1.0", facts)
+        self.assertIn(F.RELEASE, facts)
         self.assertIn("The firmware update file", facts)
         self.choose_card(pg)
         card = self.card(pg)
@@ -310,7 +311,7 @@ class OnboardE2E(unittest.TestCase):
         self.step(pg, "look", 30)                                               # Connect USB moves on by itself
         self.wait(pg, "() => document.querySelectorAll('[data-look]').length === 21 && !document.querySelector('fieldset[disabled]')", 20, "the looks")
         names = pg.eval_on_selector_all("[data-look]", "els => els.map(e => e.dataset.look)")
-        self.assertEqual(names[:3], ["STANDARD", "MONO", "SOFT MONO"])           # naming.md order
+        self.assertEqual(names[:3], ["STANDARD", "POSITIVE", "NEGATIVE"])        # the camera's order
         self.assertEqual(pg.eval_on_selector("[data-look='MONO']", "e => e.classList.contains('active')"), True)
         pg.check("[data-look='SOFT MONO'] input", force=True)
         pg.click("[data-testid=setup-use]")
@@ -320,7 +321,7 @@ class OnboardE2E(unittest.TestCase):
 
         self.step(pg, "done")
         self.assertEqual(self.lead(pg), "Koma is running on the camera.")
-        self.assertEqual(pg.inner_text("[data-testid=done-koma] dd").strip(), "1.0")
+        self.assertEqual(pg.inner_text("[data-testid=done-koma] dd").strip(), F.RELEASE.removeprefix("Koma "))
         self.assertEqual(pg.inner_text("[data-testid=setup-home]").strip(), "Finish")     # the quiet way to Overview
         self.assertEqual(pg.inner_text("[data-testid=done-look] dd").strip(), "SOFT MONO")
         self.assertFalse(self.exit_shown(pg))                                  # Done's own button is the way out
@@ -375,7 +376,7 @@ class OnboardE2E(unittest.TestCase):
         self.next(pg)
         self.step(pg, "camera")
         self.wait(pg, "() => !!document.querySelector('[data-testid=row-koma]')", 30)
-        self.assertEqual(pg.inner_text("[data-testid=row-koma] dd").strip(), "1.0")
+        self.assertEqual(pg.inner_text("[data-testid=row-koma] dd").strip(), F.RELEASE.removeprefix("Koma "))
         self.assertTrue(self.exit_shown(pg))
         pg.click("[data-testid=setup-exit]")
         self.wait(pg, "() => location.hash === '#/home' && !!document.querySelector('[data-testid=overview]')", 15, "Overview")
@@ -401,7 +402,7 @@ class OnboardE2E(unittest.TestCase):
         self.wait(pg, "() => !!document.querySelector('[data-testid=update-install]')", 30, "Update Koma")
         # a build the package replaces: never its number (VERSIONING.md "Earlier builds")
         self.assertEqual(pg.inner_text("[data-testid=upd-camera] dd").strip(), "An earlier Koma build")
-        self.assertEqual(pg.inner_text("[data-testid=upd-here] dd").strip(), "Koma 1.0")
+        self.assertEqual(pg.inner_text("[data-testid=upd-here] dd").strip(), F.RELEASE)
         self.assertEqual(pg.inner_text("[data-testid=update-install]").strip(), "Update")   # the title supplies the noun
         self.assertIn("Backs up the settings", pg.inner_text("[data-testid=update-koma]"))
         with pg.expect_download() as dl:
@@ -438,11 +439,38 @@ class OnboardE2E(unittest.TestCase):
         }""", [name, text])
 
     @unittest.skipUnless(STOCK_OK, NO_STOCK)
+    def test_koma_10_takes_the_11_package_without_a_firmware_update(self):
+        """A camera on Koma 1.0 (tag 240K1.0) with Koma 1.1 here: Update writes the package alone. The tag says it is
+        older, so nothing has to list 1.0's build id."""
+        with mock.patch.multiple(KI, PACKAGE_VERSION="1.1.0", SUPERSEDES=()):
+            br = self.bridge(F.koma_body(0x11111111, tag=b"240K1.0"))
+            pg = self.page(br, "#/settings/update", card={"GRMOD.BIN": "old module", "KOMALOG.TXT": "old log"},
+                           setup={"v": 1, "seen": True, "active": False, "done": True})
+            self.wait(pg, "() => !!document.querySelector('[data-testid=update-install]')", 30, "Update Koma")
+            self.assertEqual(pg.inner_text("[data-testid=upd-camera] dd").strip(), "Koma 1.0")
+            self.assertEqual(pg.inner_text("[data-testid=upd-here] dd").strip(), "Koma 1.1")
+            with pg.expect_download():
+                pg.click("[data-testid=update-install]")
+            self.step(pg, "card")
+            self.choose_card(pg)
+            card = self.card(pg)
+            self.assertEqual(card["GRMOD.BIN"], PACKAGE_SHA)
+            self.assertFalse([n for n in card if n.upper().startswith("QRFLECT")], "no firmware file on the card")
+            self.next(pg)
+            br.body.unplug()
+            self.step(pg, "install-0")
+            self.next(pg)
+            self.step(pg, "connect")
+            F.after_koma_install(br.body, tag=b"240K1.1")
+            br.body.plug()
+            self.step(pg, "done", 30)
+
+    @unittest.skipUnless(STOCK_OK, NO_STOCK)
     def test_update_koma_into_internal_memory(self):
-        """Where Koma goes: In the camera. The existing card installer (irodump) as GRMOD.BIN and the package as
-        KOMAPKG.BIN; one start; then the installer's record is read and the installer comes off the card. No USB write."""
+        """Where Koma goes: In the camera. The installer as GRMOD.BIN and the package as KOMAPKG.BIN; one start; then
+        the installer's record is read and the setup files come off the card."""
         br = self.bridge(F.koma_body(F.OLDER_BUILD))
-        pg = self.page(br, "#/settings/update", card={"GRMOD.BIN": "old module", "KOMALS.TXT": "", "IRODUMP.TXT": "old"},
+        pg = self.page(br, "#/settings/update", card={"GRMOD.BIN": "old module", "KOMALS.TXT": "", "IROMINST.TXT": "old"},
                        setup={"v": 1, "seen": True, "active": False, "done": True})
         self.wait(pg, "() => !!document.querySelector('[data-testid=update-install]')", 30, "Update Koma")
         with pg.expect_download():
@@ -450,13 +478,13 @@ class OnboardE2E(unittest.TestCase):
         self.step(pg, "card")
         self.assertIn("2 GB or smaller", self.lead(pg) + pg.inner_text("main").replace(" ", " "))
         pg.check("[data-k=where-irom]", force=True)
-        self.assertIn("Koma 1.0 and its installer", pg.inner_text("[data-testid=card-facts]"))
+        self.assertIn(F.RELEASE + " and its installer", pg.inner_text("[data-testid=card-facts]"))
         self.choose_card(pg)
         card = self.card(pg)
         info = json.loads(KB_get(br, "/install"))
         self.assertEqual(card["GRMOD.BIN"], info["installer"]["published_sha256"])     # the installer runs first
         self.assertEqual(card["KOMAPKG.BIN"], PACKAGE_SHA)
-        for gone in ("KOMALS.TXT", "IRODUMP.TXT", "KOMALOG.TXT"):                      # a listing would install nothing
+        for gone in ("KOMALS.TXT", "IROMINST.TXT", "KOMALOG.TXT"):                      # a listing would install nothing
             self.assertNotIn(gone, card)
         self.next(pg)
         br.body.unplug()
@@ -471,8 +499,19 @@ class OnboardE2E(unittest.TestCase):
         self.wait(pg, "() => /no finished record/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 20)
         self.assertIn("GRMOD.BIN", self.card(pg))
         size = KI.PACKAGE_BYTES
-        self.put_on_card(pg, "IRODUMP.TXT", f"koma=irominstall\nmode=install\nsrc_valid=1\ncopy_rc=0\ndst_size={size}\n"
-                                           f"dst_valid=1\nresult=installed\nirom=GRMOD.BIN size={size}\nend=1\n")
+        package = json.loads(KB_get(br, "/install"))["package"]
+        def record(result, size=size, sum_=package["sum"]):
+            return (f"koma=once\nversion=1\nmode=install\nsrc_valid=1\ncopy_rc=0\ndst_size={size}\ndst_sum={sum_}\n"
+                    f"dst_valid=1\nresult={result}\nirom=GRMOD.BIN size={size}\nend=1\n")
+        for text, says in ((record("restored"), "put your previous Koma back"), (record("unknown_prior"), "cannot identify"),
+                           (record("backup_fail"), "could not use KOMABAK.BIN"), (record("verify_fail"), "no usable copy"),
+                           (record("installed", sum_="0x00000000"), "did not copy Koma"),
+                           (record("installed", size=size - 4), "did not copy Koma")):
+            self.put_on_card(pg, "IROMINST.TXT", text)
+            pg.click("[data-testid=setup-choose]")
+            self.wait(pg, f"() => /{says}/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 20)
+            self.assertIn("KOMAPKG.BIN", self.card(pg))
+        self.put_on_card(pg, "IROMINST.TXT", record("recovered"))
         pg.click("[data-testid=setup-choose]")
         self.wait(pg, "() => /Koma is in the camera/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 20)
         card = self.card(pg)
@@ -488,6 +527,38 @@ class OnboardE2E(unittest.TestCase):
         self.step(pg, "done", 30)
         self.assertEqual(br.body.poff_count, 0)
 
+    @unittest.skipUnless(STOCK_OK, NO_STOCK)
+    def test_an_interrupted_internal_installation_is_written_again(self):
+        """A complete backup of an earlier release stays on the card and is copied to the computer. Any other backup, and
+        one the installer refused, is kept under another name. The old report goes."""
+        old = KI._loader().apply_delta(KI._stock()[0], (KI.MANIFEST.parent / "koma-1.0.0.grmod.delta").read_bytes())
+        for backup, report, kept in ((old, "koma=once\n", True), (old, "result=backup_fail\nend=1\n", False),
+                                     (old[:9000], "", False)):
+            br = self.bridge(F.koma_body(F.OLDER_BUILD))
+            pg = self.page(br, "#/settings/update", card={"KOMAPKG.BIN": "cut short"}, setup={"v": 1, "seen": True, "active": False, "done": True})
+            self.wait(pg, "() => !!document.querySelector('[data-testid=update-install]')", 30, "Update Koma")
+            with pg.expect_download():
+                pg.click("[data-testid=update-install]")
+            self.step(pg, "card")
+            pg.check("[data-k=where-irom]", force=True)
+            pg.evaluate("""async ([bytes, text]) => {
+                const dir = await window.__cardReady;
+                for (const [name, data] of [["KOMABAK.BIN", new Uint8Array(bytes)], ["IROMINST.TXT", text]]) {
+                    const w = await (await dir.getFileHandle(name, {create: true})).createWritable();
+                    await w.write(data); await w.close();
+                }
+            }""", [list(backup), report])
+            saved = []
+            pg.on("download", lambda d: saved.append((d.suggested_filename, d.path().read_bytes())))
+            self.choose_card(pg)
+            pg.wait_for_timeout(300)
+            card = self.card(pg)
+            digest = hashlib.sha256(backup).hexdigest()
+            self.assertEqual((card.get("KOMABAK.BIN"), "KOMABAK.OLD" in card), (digest if kept else None, not kept))
+            self.assertEqual((card["GRMOD.BIN"], card["KOMAPKG.BIN"]), (KI.INSTALLER_SHA256, PACKAGE_SHA))
+            self.assertNotIn("IROMINST.TXT", card)
+            self.assertIn(("KOMABAK.BIN", backup), saved)
+
     def test_update_koma_offers_the_release_over_an_earlier_build(self):
         """A camera whose tag names an earlier (pre-1.0) build (240K2, the SDHC Koma firmware) is offered
         this computer's release, never shown by its own number, and never as a downgrade."""
@@ -495,15 +566,15 @@ class OnboardE2E(unittest.TestCase):
         pg = self.page(br, "#/settings/update", setup={"v": 1, "seen": True, "active": False, "done": True})
         self.wait(pg, "() => !!document.querySelector('[data-testid=update-install]')", 30, "Update Koma")
         self.assertEqual(pg.inner_text("[data-testid=upd-camera] dd").strip(), "An earlier Koma build")
-        self.assertEqual(pg.inner_text("[data-testid=upd-here] dd").strip(), "Koma 1.0")
+        self.assertEqual(pg.inner_text("[data-testid=upd-here] dd").strip(), F.RELEASE)
         self.assertEqual(pg.inner_text("[data-testid=update-install]").strip(), "Update")
         self.assertNotRegex(pg.inner_text("[data-testid=update-koma]"), r"Koma 2|2\.4(?!0)|generation")
 
     def test_update_koma_never_replaces_a_build_it_is_not_known_to_replace(self):
         """Only a recorded predecessor, an earlier build's tag or an older release tag is known to be older. The build
-        this computer serves (Koma 1.0, 094F6569) is this computer's; a sibling build (5429091F) on the same release stays."""
-        for build, camera, line in ((F.PACKAGE_BUILD, "Koma 1.0", "This camera runs Koma 1.0. Nothing to update."),
-                                    (F.OTHER_BUILD, "Koma 1.0", "This camera runs a different Koma build from this computer\u2019s. It stays as it is.")):
+        this computer serves is this computer's; a sibling build (5429091F) on the same release stays."""
+        for build, camera, line in ((F.PACKAGE_BUILD, F.RELEASE, f"This camera runs {F.RELEASE}. Nothing to update."),
+                                    (F.OTHER_BUILD, F.RELEASE, "This camera runs a different Koma build from this computer\u2019s. It stays as it is.")):
             br = self.bridge(F.koma_body(build))
             pg = self.page(br, "#/settings/update", setup={"v": 1, "seen": True, "active": False, "done": True})
             self.wait(pg, "() => !!document.querySelector('[data-testid=update-official]')", 30, "Update Koma read")
@@ -526,7 +597,7 @@ class OnboardE2E(unittest.TestCase):
         self.step(pg, "camera")
         self.wait(pg, "() => !!document.querySelector('[data-testid=row-koma]')", 30)
         self.assertEqual(self.lead(pg), "The camera runs the Koma firmware.")              # never a generation
-        self.assertEqual(pg.inner_text("[data-testid=row-koma] dd").strip(), "1.0")
+        self.assertEqual(pg.inner_text("[data-testid=row-koma] dd").strip(), F.RELEASE.removeprefix("Koma "))
         self.assertEqual(pg.inner_text("[data-testid=step-index]").strip(), "2 / 4")
         # the consequence under the sheet, as Update Koma words it
         self.assertEqual(pg.inner_text("[data-testid=camera-line]").strip(), "This camera runs a different Koma build from this computer\u2019s. It stays as it is.")
@@ -627,7 +698,7 @@ class OnboardE2E(unittest.TestCase):
         br = self.bridge(F.koma_body(F.OLDER_BUILD))
         pg = self.page(br, "#/setup", card={},
                        setup=setup_state(plan="update", step=2, mode="update",
-                                         pkg={"version": "1.0.0", "build": "094F6569", "supersedes": ["747F061F"]},
+                                         pkg={"version": KI.PACKAGE_VERSION, "build": KI.PACKAGE_BUILD, "supersedes": ["747F061F"]},
                                          backup={"skipped": True}, card={"at": 1, "folder": "card", "files": [], "removed": []}))
         self.step(pg, "connect")
         # the camera on the cable still runs the old build: refused with the stage and the action

@@ -1,13 +1,13 @@
 <script>
   // Edit look: the photo as shot against the look (a draggable divider), then the look's rows in the camera's order
-  // with their stock value on each scale, the ADJ LEVER row, and Return to stock values. Edits stay here, one undo step
+  // with their default value on each scale, the ADJ. DIAL row, and Return to default values. Edits stay here, one undo step
   // per gesture (Cmd/Ctrl+Z), until Apply to camera sends them and reads them back. The pending bar is the area's: it
   // counts and applies the edits of every look, this one and others, in one Apply. The look on the camera stays the look
   // on the camera; setting one is the gallery's job.
   import {S, B} from '../../lib/settings.svelte.js';
   import {A} from '../../lib/apply.svelte.js';
   import * as LS from '../../lib/looksStore.js';
-  import {LK, stateOf, cameraState, edit, undoLast, changesOf, rowsFor, ADJ_ROW, lookIaOk, pendingCount}
+  import {LK, stateOf, cameraState, edit, undoLast, changesOf, rowsFor, ADJ_ROW, adjOk, stdOk, pendingCount}
     from '../../lib/looks.svelte.js';
   import {screen} from '../../lib/ui.svelte.js';
   import {W, opt} from '../../lib/looksWords.js';
@@ -29,9 +29,9 @@
   const atStock = $derived(LS.sameValues(st, LS.stockState(id, st.adj)));
   const done = $derived(LK.status && LK.status.tone === 'ok' && (LK.status.id === id || (LK.status.ids || []).includes(id))
     && !pend ? LK.status.text : '');
-  // Before the Look IA: no ADJ LEVER setting, and STANDARD is plain NORMAL with no values of its own.
-  const iaOk = $derived(lookIaOk());
-  const locked = $derived(id === LS.STD && !iaOk);
+  // STANDARD has values of its own only on Koma 1.0; builds before it have no ADJ. DIAL setting either.
+  const hasAdj = $derived(adjOk());
+  const locked = $derived(id === LS.STD && !stdOk());
   let gesture = false;
   function slide(r, i) { edit(id, s => r.set(s, i), !gesture); gesture = true; }
   function set(r, i) { edit(id, s => r.set(s, i)); }
@@ -106,11 +106,11 @@
     <!-- with no photo to draw on (the bundled sample did not decode) the rows take the photo's columns -->
     <div class="ed-ctl" class:solo={LK.src === 'none'}>
       {#if locked}
-        <!-- before the Look IA: STANDARD is the camera's NORMAL, with no values of its own; the one line, no dead controls -->
-        <p class="ed-note small" data-testid="look-locked">{W.stdOld}</p>
-      {:else}
+        <p class="ed-note small" data-testid="look-locked">{W.stdPlain}</p>
+      {/if}
+      {#if !locked || hasAdj}
       <div class="ed-rows" role="group" aria-label={look.name}>
-        {#each rows as r (r.key + r.label)}
+        {#each locked ? [] : rows as r (r.key + r.label)}
           {@const v = r.index(st)}
           {#if r.kind === 'scale'}
             <Detent id={r.key} label={r.label} options={r.options} value={v} def={r.def(id)} changed={changed(r)}
@@ -137,7 +137,7 @@
             </div>
           {/if}
         {/each}
-        {#if iaOk}
+        {#if hasAdj}
           <div class="ed-row adj" data-row="adj">
             <span class="lab camlabel" id="l-adj">{ADJ_ROW.label}</span>
             <span class="ctl">
@@ -148,18 +148,20 @@
             <p class="help small" id="h-adj">{W.adjHelp}</p>
           </div>
         {:else}
-          <!-- before the Look IA: no ADJ LEVER setting, so no control; the reason, which names the row, in its place -->
+          <!-- no ADJ. DIAL setting on this Koma, so no control; the reason, which names the row, in its place -->
           <div class="ed-row adj older" data-row="adj">
             <p class="small" data-testid="adj-older">{W.adjOld}</p>
           </div>
         {/if}
       </div>
 
+      {#if !locked}
       <div class="ed-stock">
         <button class="btn danger" type="button" onclick={toStock} disabled={atStock} aria-describedby="ed-stock-say"
           data-testid="return-to-stock">{W.stock}</button>
         <p class="small" id="ed-stock-say">{atStock ? W.atStock : W.stockSays(look.name)}</p>
       </div>
+      {/if}
       {/if}
     </div>
   </div>

@@ -26,7 +26,7 @@ python3 tools/komaset/komaset.py check PARAM.bin             # exit nonzero on b
 python3 tools/komaset/komaset.py info                        # map coverage
 ```
 
-`--map` works before or after the subcommand. Every command accepts a block file of any name: `PARAM.CUR`, `PARAM.SAV` (written by the on-camera SAVE TO CARD row, which no longer writes `PARAM.DAT`) or `PARAM.DAT`. Tests: `python3 tools/komaset/test_komaset.py`.
+`--map` works before or after the subcommand. Every command accepts a block file of any name: `PARAM.CUR`, `PARAM.SAV` (written by the on-camera BACK UP TO SD row) or `PARAM.DAT`. Tests: `python3 tools/komaset/test_komaset.py`.
 
 ## Text format
 
@@ -60,7 +60,7 @@ The web page and bridge apply the same rule. The web copy task shows a warning a
 
 ## Blind mirror procedure
 
-1. Copy `PARAM.SAV` (from the SAVE TO CARD row) or `PARAM.CUR` off the main camera's card.
+1. Copy `PARAM.SAV` (from the BACK UP TO SD row) or `PARAM.CUR` off the main camera's card.
 2. Run `komaset merge --target spare.cur --source main.cur -o PARAM.DAT`, where `spare.cur` is the spare's own `PARAM.CUR`.
 3. Write `PARAM.DAT` to the spare body's card only, and boot the spare. Never leave a `PARAM.DAT` on the source body's card: it re-imports at the next boot and reverts later changes.
 4. Power off, then boot again (the first boot consumes the file).

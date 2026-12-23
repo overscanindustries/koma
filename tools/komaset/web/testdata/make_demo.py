@@ -13,9 +13,7 @@ Checksum (verified on a real block): sum of big-endian u16 halfwords over
 0x000..0xffb, stored as a 4-byte big-endian word at 0xffc. Rerun this script whenever
 settings-map.json changes so the embedded copy stays current.
 
-It also refreshes the "Set up a card" and phone-app pieces:
-  - the expected SHA-256 of the Koma module, read from the module's SHA256SUMS file, embedded
-    between the MODULE-EMBED markers (the page prefers the live SHA256SUMS when it can fetch it);
+It also refreshes the phone-app pieces:
   - the app icon (an SVG plus PNGs drawn here, stdlib only) between the ICON-EMBED markers;
   - ../manifest.webmanifest, with theme colors taken from the page's :root tokens.
 
@@ -33,9 +31,6 @@ HERE = Path(__file__).resolve().parent
 WEB = HERE.parent
 MAP = WEB.parent / "settings-map.json"
 CS_OFF = 0xFFC
-REPO = HERE.parents[3]
-MODULE_NAME = "koma04.grmod"
-SUMS = REPO / "analysis" / "koma-0.4-candidate" / "SHA256SUMS"
 
 # demo-spare differs from demo-main in these user settings (stored values, from the map's "values" keys).
 SPARE_SETTINGS = {"iso": 7, "photometry": 2, "white_balance": 0, "focus": 2, "pic_quality": 0,
@@ -88,7 +83,6 @@ def main():
         raise SystemExit("koma-setup.html has no DEMO-EMBED markers")
     html_p.write_text(pat.sub(lambda _: "<!-- DEMO-EMBED START -->\n" + blob + "\n<!-- DEMO-EMBED END -->", html))
     print("embedded settings-map.json (%d fields) and both blocks into koma-setup.html" % len(m["fields"]))
-    embed_module(html_p)
     embed_icons(html_p)
 
 
@@ -97,23 +91,6 @@ def sub_marker(html, name, body):
     if not pat.search(html):
         raise SystemExit("koma-setup.html has no %s markers" % name)
     return pat.sub(lambda _: "<!-- %s START -->\n%s\n<!-- %s END -->" % (name, body, name), html)
-
-
-def module_sha():
-    for line in SUMS.read_text().splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[1].lstrip("*") == MODULE_NAME:
-            return parts[0].lower()
-    raise SystemExit("%s has no line for %s" % (SUMS, MODULE_NAME))
-
-
-def embed_module(html_p):
-    sha = module_sha()
-    blob = ('<script type="application/json" id="moduleData">' +
-            json.dumps({"name": MODULE_NAME, "sha256": sha, "from": "analysis/koma-0.4-candidate/SHA256SUMS"},
-                       separators=(",", ":")) + "</script>")
-    html_p.write_text(sub_marker(html_p.read_text(), "MODULE-EMBED", blob))
-    print("embedded the expected module hash", sha)
 
 
 def tokens(html):

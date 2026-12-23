@@ -126,6 +126,21 @@ function ksioTag(b) {
   return t;
 }
 
+// Which look store a block uses (same as komaset.py look_layout): '1.0' for tag 240K1.0, '1.1' for 240K1.1 (STANDARD
+// without values, the ADJ. row reversed, looks saved with MY SETTINGS), else null. The store's own header is the same in both.
+
+function lookLayout(b) {
+  if (![0x52, 0x43, 0x50, 0x36, 6].every((x, i) => b[0x900 + i] === x) || b[0x907] !== 20) return null;
+  const m = /^\d{3}K(1\.[01])[\0 ]*$/.exec(ksioTag(b) || '');
+  return m && m[1];   // any other build: unknown, so its looks are never written
+}
+// What must be equal before look bytes may move from one block to another; '' without a store.
+
+function lookFormat(b) {
+  if (b[0x900] !== 0x52 || b[0x901] !== 0x43 || b[0x902] !== 0x50) return '';
+  return [b[0x903], b[0x904], b[0x907], lookLayout(b) || ksioTag(b)].join('/');
+}
+
 function tagDiffers(a, b) { const x = ksioTag(a), y = ksioTag(b); return x !== null && y !== null && x !== y; }
 // Tag rule (same as komaset.py tag_problem): a differing firmware tag is a warning, never a refusal. The same Koma module
 // runs on different firmware tags (Rev024M, 240K2); the camera imports with KSIO status 3.
@@ -196,6 +211,8 @@ function mergeInto(tgt, source, force, incl) {
   const kt = komaVersion(tgt), ks = komaVersion(source);
   if (kt !== ks) problems.push('Koma versions differ (target ' + kt + ', source ' + ks + ')');
   const tw = tagWarning(source, tgt), warnings = tw ? [tw] : [];   // ksioTag(tgt) differs: warn only, no force needed
+  if (lookFormat(tgt) !== lookFormat(source)) return {ok: false, never: true, warnings: warnings, copied: 0, lines: ['refusing'],
+    problems: problems.concat('These settings store looks in another format.')};
   if (problems.length && !force) return {ok: false, problems: problems, warnings: warnings, copied: 0, lines: ['refusing (tick force to override)']};
   const skip = new Array(M.size).fill(false);
   for (let i = M.magicOff; i < M.magicOff + M.magic.length; i++) skip[i] = true;
@@ -224,6 +241,6 @@ function bind(working, original) { blk = working; orig = original; }
 export {
   BLOCK_SIZE, CS_OFF_DEFAULT, CS_SIZE, CS_ALGO, MAGIC_TEXT, KOMA_MAGIC_TEXT, KOMA_OFF, KOMA_VER_OFF, KSIO_OFF, KSIO_TAG_OFF,
   KSIO_TAG_LEN, h, toInt, parseMap, coverage, unmappedRanges, computeChecksum, csOff, storedChecksum, setChecksum, magicOk,
-  komaVersion, ksioTag, tagDiffers, tagWarning, rawBytes, bytePos, uintOf, writeUint, hexOf, renderValue, setFieldText,
+  komaVersion, ksioTag, lookLayout, lookFormat, tagDiffers, tagWarning, rawBytes, bytePos, uintOf, writeUint, hexOf, renderValue, setFieldText,
   fieldChanged, changeCount, mergeInto, loadMap, clearMap, getMap, bind
 };

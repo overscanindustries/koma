@@ -28,7 +28,8 @@ Endpoints (JSON unless noted):
                           phone mode (--lan) refuses it from anything but this computer
   GET  /photos?newest=1   the newest JPEG alone (by the -NLST file time): one -INFO and -FDAT, not one per photo
   POST /tether/start      -CCTL remtin + diaset,4 (still): remote control on (needs the Koma `tether` feature to fire)
-  POST /tether/shoot      half-press, AF wait, full-press, release; then -NLST until a new JPEG appears or time runs out
+  POST /tether/shoot      checks -KSTA says idle, presses and releases the shutter, waits until the camera is idle again,
+                          then -NLST until a new JPEG appears or time runs out; ?fetch=1 returns the JPEG too
   POST /tether/focus      half-press hold, AF wait, release
   POST /tether/stop       -CCTL keyset,0,2 (clear every injected key and the dial) + remtout
   POST /tether/interval   {"every_s": N, "count": M}: M shoots every N s in the background; GET status, DELETE cancels
@@ -91,13 +92,13 @@ for p in (str(TOOLS), str(KOMASET_DIR), str(HERE)):
 import komaset  # noqa: E402  (checksum, magic and Koma header code; one implementation)
 import photoimport  # noqa: E402  (Photos import: folder, imported list, copy and check; host side only)
 from grdusb import descriptors  # noqa: E402
-from grdusb.protocol import (CHANNEL_COMMAND, CommandRefused, DirEntry, ProtocolError, encode_frame, fixed_command,  # noqa: E402
-                             path_command, reply_code)
+from grdusb.protocol import (CommandRefused, DirEntry, ProtocolError, fixed_command, path_command,  # noqa: E402
+                             reply_code)
 from grdusb.session import CameraError, Session, ShortWrite  # noqa: E402
 from grdusb.stage import STOR_DONE, STOR_OPEN, chunks, encode_data_frame  # noqa: E402
 from grdusb.transport import GateRefused, TransportError  # noqa: E402
 
-BRIDGE_VERSION = "1.0.0"
+BRIDGE_VERSION = "1.1.0"
 HOST, PORT = "127.0.0.1", 8765
 MAP_PATH = KOMASET_DIR / "settings-map.json"
 
@@ -154,9 +155,11 @@ SETTINGS_SIZE = 4096
 # -KSET <off>,<val>: one byte of the settings block in RAM (offsets relative to 0x1b000, decimal on the wire), the Koma
 # live-settings verb (`ksettings` v1.1). The one write that is a RANGE rule rather than a
 # row of WRITE_ALLOWLIST, and it matches the firmware's own check exactly:
-#   KSET_WINDOW: the Koma rows 0x8b5..0x8cf, the look records 0x910..0x9ff, the FX table 0xa00..0xa14 and (Look IA)
-#     the ADJ LEVER mask 0xa18..0xa1b and STANDARD's record 0xa1c..0xa27 (0xa15..0xa17 pad), any value
-#     0..255 here (the bridge adds the map's per-row check). ALL of 0x8d0..0x8ff is refused (KSIO sub-header and its
+#   KSET_WINDOW: the Koma rows 0x8b5..0x8cf, the look records 0x910..0x9ff, the FX table 0xa00..0xa13 and the ADJ. dial
+#     mask 0xa18..0xa1b; on Koma 1.0 also LOOKS_10_ONLY (STANDARD's FX 0xa14 and record 0xa1c..0xa27). Any value
+#     0..255 here (the bridge adds the map's per-row check). Koma 1.1 changes looks only while the camera is idle in
+#     remote control, keeps the active look's record and FX byte in step with the rows 0x8c1..0x8cd itself and answers
+#     `451 -KSET value` to a direct write of them. ALL of 0x8d0..0x8ff is refused (KSIO sub-header and its
 #     reserve), as are the recipe store header 0x900..0x90f (a bad header makes Koma reset every recipe), everything
 #     below 0x8b5 and from 0xa28 (checksum 0xffc included).
 #   KSET_STOCK: the stock whitelist, a second table of single stock bytes with the exact values stock writes; after
@@ -165,6 +168,7 @@ SETTINGS_SIZE = 4096
 #     record, or while its monitor is stopped (the bridge maps that to HTTP 409 camera_busy).
 # RAM only: the camera saves the block itself at a normal power-off. Never sent on hardware yet.
 KSET_WINDOW = ((0x8B5, 0x8CF), (0x910, 0x9FF), (0xA00, 0xA27))
+LOOKS_10_ONLY = (*range(0xA14, 0xA18), *range(0xA1C, 0xA28))  # STANDARD's FX and record, which Koma 1.1 does not use
 KSET_STOCK = {
     0x053: frozenset(range(1, 26, 2)),          # EXPOSURE COMP.: odd 1..25 (13 = 0.0, -2.0..+2.0 in 1/3 EV)
     0x059: frozenset((0, 1, 2, 4, 6, 7, 8)),    # ISO SETTING: AUTO, 64, 100, 200, 400, 800, 1600
@@ -378,6 +382,7 @@ def parse_fdat(reply: str) -> str:
 
 
 class BridgeSession(Session):
+    check_card = None  # raises before any card command while a shot may still be writing (Link._check_card)
     on_keyset = None  # called after every -CCTL keyset (the Auto Power Off keepalive keys on these)
 
     """grdusb's Session plus the bridge's few extra verbs. Commands come from grdusb's read-only builders (-VER, -NLST,
@@ -388,6 +393,8 @@ class BridgeSession(Session):
         self.history: list[str] = []
 
     def _ask(self, command: bytes) -> str:
+        if self.check_card and command.split()[0] in (b"-NLST", b"RETR", b"-INFO", b"-FDAT", b"-STOR"):
+            self.check_card()
         self.history.append(command.decode("ascii").rstrip("\r\n"))
         return super()._ask(command)
 
@@ -575,6 +582,10 @@ class BridgeError(Exception):
         self.status, self.message, self.extra = status, message, extra
 
 
+SHOT_PENDING_MESSAGE = ("The last shot was not confirmed, so the card is left alone. Open Shoot so Koma can check that the "
+                        "camera is idle, then try again.")
+
+
 class Link:
     """One camera connection, opened lazily and kept. -VER is sent once per connection, never by polling: on hardware
     a -VER is followed by the camera's screen going dark, so /status must not repeat it.
@@ -582,6 +593,8 @@ class Link:
 
     def __init__(self, backend):
         self.backend = backend
+        self.shot_pending = False  # a shot may still be writing; kept across errors and reconnects
+        self._look_layout = None
         self.lock = threading.Lock()
         self.transport = None
         self.session: BridgeSession | None = None
@@ -613,6 +626,7 @@ class Link:
         # shot settle: no card command until -KSTA shows the camera done (cam_state 2, monitor_run 1)
         self.ksta_poll_s, self.settle_unseen_s = SETTLE_KSTA_POLL_S, SETTLE_UNSEEN_S
         self.settle_delay_s, self.list_retry_s = SETTLE_DELAY_S, SETTLE_LIST_RETRY_S
+        self.idle_wait_s = 2.0  # before a press: how long the camera may still be busy
         # the connect-time -VER arms a 3 s firmware timer (0xccb5c -> 0x114824) that posts message 0xa201; in record
         # state 2 stock ends the runner with 12-30-05, tether 1.5+ swallows it (in USB state 9 the stock runner
         # handles it: LCD off / lens retract per the static read). With tether 1.6 remtin follows connect at once.
@@ -735,6 +749,7 @@ class Link:
             except Exception:
                 pass
         self.transport = self.session = None
+        self._look_layout = None
         self.firmware = None
         self.ver_at = None
         self.cache.clear()
@@ -743,6 +758,20 @@ class Link:
         self.tether = None
         self.message = message
         self.problem = problem
+
+    def _check_card(self):
+        """A card command while the camera writes a photo can corrupt the photo."""
+        if self.shot_pending:
+            raise BridgeError(409, SHOT_PENDING_MESSAGE, code="shot_pending")
+
+    def look_layout(self, session) -> str | None:
+        """The look store layout of the connected camera (komaset.look_layout), read once per connection."""
+        if self._look_layout is None:
+            head = session.ram_read(komaset.KSIO_OFF, 0x40)  # KSIO sub-header and the look store header
+            blk = bytearray(SETTINGS_SIZE)
+            blk[komaset.KSIO_OFF:komaset.KSIO_OFF + len(head)] = head
+            self._look_layout = (komaset.look_layout(blk),)
+        return self._look_layout[0]
 
     def _ensure(self) -> bool:
         """Caller holds the lock. Returns True with an open session, else False with self.message set."""
@@ -768,6 +797,7 @@ class Link:
             self.transport = self.backend.open()
             self.session = BridgeSession(self.transport)
             self.session.on_keyset = self._note_keyset
+            self.session.check_card = self._check_card
             self.firmware = self.session.version()
             self.ver_at = self.clock()
             self.message = "Camera connected."
@@ -803,6 +833,7 @@ class Link:
                 self.lock.release()
 
     def run(self, fn):
+        """fn(session) under the camera lock."""
         with self.lock:
             if not self._ensure():
                 raise BridgeError(503, self.message)
@@ -878,13 +909,23 @@ def get_settings(link: Link) -> dict:
             "check": check_summary(data)}
 
 
+def _settings_blocked(link: Link, doing: str):
+    """Under the camera lock: settings and restarts wait until remote control and interval shooting have stopped."""
+    if link.remote_on or link.interval.snapshot()["running"]:
+        raise BridgeError(409, f"Stop remote control and interval shooting before {doing}.", code="remote_on")
+
+
 def put_settings(link: Link, body: bytes) -> dict:
     try:
         text = body.decode("ascii").strip()
+        force = False
         if text.startswith("{"):
-            text = json.loads(text)["data"]
+            obj = json.loads(text)
+            force = obj.get("force", False)
+            if not isinstance(force, bool):
+                raise ValueError("force must be boolean")
+            text = obj["data"]
         data = base64.b64decode(text, validate=True)
-        force = bool(json.loads(body.decode("ascii").strip()).get("force")) if body.decode("ascii").strip().startswith("{") else False
     except Exception:
         raise BridgeError(400, 'Send JSON {"data": "<base64 of the 4096-byte settings file>"}.')
     summary = check_summary(data)
@@ -894,18 +935,26 @@ def put_settings(link: Link, body: bytes) -> dict:
     warnings = []
 
     def fn(s: BridgeSession):
-        # Same rules as komaset merge, against the camera's PARAM.CUR: a differing Koma settings version refuses
-        # (unless force); a differing firmware tag is only a warning (the camera imports it with KSIO status 3).
+        _settings_blocked(link, "sending settings")
+        # Same rules as komaset merge, against the camera's PARAM.CUR: a different look layout refuses always, a
+        # different Koma settings version refuses unless forced, a different firmware tag is only a warning (the camera
+        # imports the file with KSIO status 3).
         cur = read_root_file(s, PARAM_CUR)
-        if cur is not None:
-            if len(cur) == len(data):
-                kc, kd = komaset.koma_info(bytearray(cur)), komaset.koma_info(bytearray(data))
-                if kc != kd and not force:
-                    raise BridgeError(422, "Koma settings version differs from camera", check=summary,
-                                      detail=f"Koma versions differ (camera {kc}, file {kd})", code="koma_mismatch")
-                tp = komaset.tag_problem(bytearray(cur), bytearray(data))
-                if tp:
-                    warnings.append(tp[1])
+        if cur is None:
+            raise BridgeError(422, "The card has no PARAM.CUR to check against. Turn the camera off and on, then try "
+                                   "again. Nothing was sent.", code="no_param_cur")
+        if len(cur) != len(data) or cur[:4] != data[:4]:
+            raise BridgeError(422, "The camera's settings file is incomplete. Nothing was sent.", code="bad_param_cur")
+        if komaset.recipe_layout(cur) != komaset.recipe_layout(data):
+            raise BridgeError(422, "This file stores looks in another format than the camera. Nothing was sent.",
+                              check=summary, code="recipe_mismatch")
+        kc, kd = komaset.koma_info(bytearray(cur)), komaset.koma_info(bytearray(data))
+        if kc != kd and not force:
+            raise BridgeError(422, "Koma settings version differs from camera", check=summary,
+                              detail=f"Koma versions differ (camera {kc}, file {kd})", code="koma_mismatch")
+        tp = komaset.tag_problem(bytearray(cur), bytearray(data))
+        if tp:
+            warnings.append(tp[1])
         s.store_settings(data)
         back = s.read_file(PARAM_DAT)
         if back != data:
@@ -914,13 +963,17 @@ def put_settings(link: Link, body: bytes) -> dict:
     link.run(fn)
     return {"ok": True, "written": PARAM_DAT, "bytes": len(data), "verified": True, "check": summary,
             "warnings": warnings,
-            "note": "The camera loads PARAM.DAT at its next start (Koma settings import; not built yet)."}
+            "note": "The camera loads PARAM.DAT the next time it starts."}
 
 
 def reboot(link: Link) -> dict:
-    reply = link.run(lambda s: s.power_off())
-    with link.lock:
-        link.forget_after_poff()
+    def fn(s: BridgeSession):
+        link._check_card()
+        _settings_blocked(link, "restarting the camera")
+        reply = s.power_off()
+        link.forget_after_poff()  # still under the lock: nothing may use this connection after the restart
+        return reply
+    reply = link.run(fn)
     out = {"ok": True, "reply": reply,
            "note": "poff saves CONFIG and arms a reboot. Whether the camera comes back to a USB session afterwards "
                    "is unknown (U); it may need to be turned on by hand and reconnected."}
@@ -1086,8 +1139,11 @@ def importer(link: Link, **kw) -> "photoimport.Importer":
 # The bridge cannot tell the two apart from the replies, so a shot counts only when a new JPEG shows up in -NLST or
 # when -INFO on the predicted next file name answers 200 (-NLST can lag within one USB session).
 
-NO_FILE_MESSAGE = ("The camera answered but no new photo appeared. It is probably running stock firmware without the "
-                   "Koma tether feature, so the shutter did not fire.")
+NO_FILE_MESSAGE = "No new photo appeared in time. Check the camera and the card before you try again."
+UNSETTLED_MESSAGE = ("Koma could not confirm that the camera is idle, so it left the card alone. Check the camera before you "
+                     "try again.")
+NO_STATE_MESSAGE = ("The shutter was not pressed. Shooting from the computer needs Koma on the camera; Ricoh's stock firmware "
+                    "cannot do it.")
 
 
 def _cctl(s: BridgeSession, argument: str, log: list) -> bool:
@@ -1204,7 +1260,9 @@ def _press(link: Link, s: BridgeSession, log: list, full: bool) -> bool:
             return False
         link.sleep(link.af_wait_s)
         if full:
+            link.shot_pending = True  # set before sending: a lost reply does not mean the shutter did not fire
             if not _cctl(s, f"keyset,{KEY_HOLD},{KEY_FULL}", log):
+                link.shot_pending = False
                 return False
             link.sleep(link.press_s)
         return True
@@ -1238,7 +1296,10 @@ def tether_start(link: Link) -> dict:
         if link.tether_stops != stops:
             return None, []
         log = []
-        return _start(link, s, log), log
+        ok = _start(link, s, log)
+        if ok and link.shot_pending:
+            wait_settled(link, s, link.clock() + link.shot_timeout_s)
+        return ok, log
     ok, log = link.run(fn)
     if ok is None:
         return {"ok": False, "active": False, "armed": False, "replies": [], "stopped": True,
@@ -1309,57 +1370,96 @@ SETTLE_DELAY_S = 1.5          # extra wait after the camera looks settled, befor
 SETTLE_LIST_RETRY_S = 2.0     # listing retry interval when the new file is not there yet
 
 
-def wait_settled(link: Link, s: BridgeSession, deadline: float) -> float:
-    """Poll -KSTA until cam_state == 2 and monitor_run == 1 (after cam_state 6 or 9 was seen, or after
-    link.settle_unseen_s if it never was), then wait link.settle_delay_s. Returns seconds since the keys were pressed
-    and logs "shot settled after N s". A camera without -KSTA (stock, 501) skips the poll and just waits."""
+def _shot_idle(st: dict) -> bool:
+    return st.get("cam_state") == 2 and st.get("monitor_run") == 1
+
+
+def wait_settled(link: Link, s: BridgeSession, deadline: float) -> float | None:
+    """Poll -KSTA until the camera is idle (after cam_state 6 or 9 was seen, or after link.settle_unseen_s if it never
+    was) and stays idle for link.settle_delay_s. Clears link.shot_pending and returns the seconds waited. None when the
+    deadline passes or the camera stops answering -KSTA: the card stays blocked."""
     t0 = link.clock()
     seen = False
+    idle_since = None
     while link.clock() < deadline:
         try:
             st = s.ram_state()
-        except (CameraError, ProtocolError, CommandRefused):
-            link.sleep(link.settle_unseen_s)
+        except (CameraError, CommandRefused):
+            return None
+        now = link.clock()
+        if now >= deadline:
             break
-        if st.get("cam_state") in (6, 9):
-            seen = True
-        if st.get("cam_state") == 2 and st.get("monitor_run") == 1 and (
-                seen or link.clock() - t0 >= link.settle_unseen_s):
-            break
+        seen |= st.get("cam_state") in (6, 9)
+        if _shot_idle(st) and (seen or now - t0 >= link.settle_unseen_s):
+            if idle_since is None:
+                idle_since = now
+            if now - idle_since >= link.settle_delay_s:
+                link.shot_pending = False
+                link.log(f"komabridge: shot settled after {now - t0:.1f} s")
+                return now - t0
+        else:
+            idle_since = None
+        link.sleep(min(link.ksta_poll_s, deadline - now))
+    return None
+
+
+def _wait_idle(link: Link, s: BridgeSession) -> bool:
+    """Before a press: idle now, or within link.idle_wait_s (a half-press or an exposure change may just be ending)."""
+    deadline = link.clock() + link.idle_wait_s
+    while not _shot_idle(s.ram_state()):
+        if link.clock() >= deadline:
+            return False
         link.sleep(link.ksta_poll_s)
-    link.sleep(link.settle_delay_s)
-    took = link.clock() - t0
-    link.log(f"komabridge: shot settled after {took:.1f} s")
-    return took
+    return True
 
 
-def tether_shoot(link: Link, fetch: bool) -> dict:
+def tether_shoot(link: Link, fetch: bool, *, cancel: threading.Event | None = None) -> dict:
+    """cancel: set by Interval.stop; checked under the camera lock, so a shot still waiting for the lock never fires."""
     def fn(s):
+        if cancel is not None and cancel.is_set():
+            return {"ok": False, "outcome": "cancelled"}
         log = []
         if not _ensure_armed(link, s, log):
             if link.tether and link.tether["active"]:
                 return {"ok": False, "outcome": "not_armed", "replies": log, "message": not_armed_message(link)}
             return {"ok": False, "outcome": "refused", "replies": log,
                     "message": "The camera refused remote control (see replies)."}
+        unsettled = {"ok": False, "outcome": "unsettled", "replies": log, "message": UNSETTLED_MESSAGE}
+        try:
+            if not _wait_idle(link, s):
+                return unsettled
+        except (CameraError, CommandRefused):
+            return {"ok": False, "outcome": "no_state", "replies": log, "message": NO_STATE_MESSAGE}
+        if link.shot_pending and wait_settled(link, s, link.clock() + link.shot_timeout_s) is None:
+            return unsettled
         before = {(f, e.name) for f, e in dcim_jpegs(s)}
         predicted = predict_next(before)
         if not _press(link, s, log, full=True):
             return {"ok": False, "outcome": "refused", "replies": log,
                     "message": "The camera refused the shutter press (see replies). Keys were released."}
         deadline = link.clock() + link.shot_timeout_s
-        via_info = False
-        wait_settled(link, s, deadline)  # no card command before this returns
+        if wait_settled(link, s, deadline) is None:  # no card command before this
+            return unsettled
         while True:
             new = [(f, e) for f, e in dcim_jpegs(s) if (f, e.name) not in before]
             if not new and predicted:  # -NLST can lag the file within one USB session: ask for the next name directly
                 size = info_size(s, predicted[0], predicted[1])
                 if size is not None:
-                    new, via_info = [(predicted[0], DirEntry(predicted[1], False, size, ""))], True
+                    new = [(predicted[0], DirEntry(predicted[1], False, size, ""))]
             if new and max(e.size for _, e in new) <= 0 and link.clock() < deadline:
                 new = []  # listed with size 0: not finished after all, ask again later
             if new or link.clock() >= deadline:
                 break
-            link.sleep(link.list_retry_s)  # SETTLE_LIST_RETRY_S in production, never faster
+            link.sleep(max(0, min(link.list_retry_s, deadline - link.clock())))
+            if link.clock() >= deadline:
+                break
+            link.shot_pending = True
+            try:
+                if not _shot_idle(s.ram_state()):
+                    return unsettled
+            except (CameraError, CommandRefused):
+                return unsettled
+            link.shot_pending = False
         if not new:
             _release(s, log)  # watchdog: make sure nothing is left held, then report
             return {"ok": False, "outcome": "no_file", "replies": log, "message": NO_FILE_MESSAGE}
@@ -1389,6 +1489,8 @@ def tether_stop(link: Link) -> dict:
         log = []
         # release first, always: a crashed request must never leave a half-press (26) or full press (27) held
         _release(s, log)
+        if link.shot_pending:  # a shutter press from the key panel has no wait of its own
+            wait_settled(link, s, link.clock() + min(5.0, link.shot_timeout_s))
         _cctl(s, f"keyset,{KEY_RELEASE},{KEY_CLEAR}", log)  # all keys up, virtual dial back to the real one
         _cctl(s, "remtout", log)
         link.tether = None
@@ -1398,10 +1500,10 @@ def tether_stop(link: Link) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ interval shooting
-# POST /tether/interval {"every_s": N, "count": M}: M shoots, one every N seconds from the start, in a background thread,
-# each through tether_shoot (so each pauses the live stream and releases its keys on every path). A shoot that runs
-# past the next slot delays that one (no catch-up burst). DELETE cancels between shoots (a shoot in progress finishes);
-# /tether/stop cancels too. Untested on hardware like the rest of /tether/*.
+# POST /tether/interval {"every_s": N, "count": M}: M shoots, each due N seconds after the previous one started, in a
+# background thread, each through tether_shoot (so each pauses the live stream and releases its keys on every path). A
+# shoot that takes longer than N delays the next one (no catch-up burst). DELETE cancels every shot that has not
+# started; /tether/stop cancels too. The run ends by itself when a shot leaves the camera's state unknown. Untested on hardware like the rest of /tether/*.
 INTERVAL_EVERY_S = (1.0, 86400.0)
 INTERVAL_COUNT = (1, 9999)
 
@@ -1434,18 +1536,17 @@ class Interval:
         return self.snapshot()
 
     def stop(self, why: str = "cancelled") -> dict:
-        self.cancel.set()
         with self.lock:
+            self.cancel.set()
             if self.state["running"]:
                 self.state["ended"] = why
         return self.snapshot()
 
     def _run(self, every_s: float, count: int):
-        t0 = self.link.clock()
+        due = self.link.clock()
         why = "finished"
         try:
             for i in range(count):
-                due = t0 + i * every_s
                 while not self.cancel.is_set():
                     left = due - self.link.clock()
                     if left <= 0:
@@ -1456,7 +1557,11 @@ class Interval:
                     break
                 lost = False
                 try:
-                    r = tether_shoot(self.link, False)
+                    due = self.link.clock() + every_s
+                    r = tether_shoot(self.link, False, cancel=self.cancel)
+                    if r.get("outcome") == "cancelled":
+                        why = "cancelled"
+                        break
                     last = {"n": i + 1, "outcome": r.get("outcome"), "ok": r.get("ok"),
                             "photo": (r.get("photo") or {}).get("path"), "message": r.get("message")}
                 except BridgeError as error:
@@ -1468,7 +1573,10 @@ class Interval:
                     st["shots"] += bool(last["ok"])
                     st["failed"] += not last["ok"]
                     st["last"] = last
-                    st["_next"] = t0 + (i + 1) * every_s if i + 1 < count else None
+                    st["_next"] = due if i + 1 < count else None
+                if last["outcome"] in ("no_state", "unsettled"):
+                    why = last["outcome"]
+                    break
                 if lost:
                     why = "camera lost"
                     break
@@ -1636,6 +1744,12 @@ def ram_write(link: Link, writes: list, busy_wait_s: float | None = None) -> dic
     """writes: [(off, val)], already checked. Sent in order; stops at the first non-200 reply. A `451 -KSET busy` is
     retried every link.kset_busy_poll_s for up to busy_wait_s (default link.kset_busy_wait_s) per write, the lock
     released between tries; the retry count and the time spent busy are in the result (and the error) and logged."""
+    if any(off in LOOKS_10_ONLY for off, _ in writes) and link.run(link.look_layout) == komaset.LOOKS_11:
+        raise BridgeError(422, "STANDARD has no values of its own on this camera's Koma. Nothing was sent.",
+                          code="look_layout")
+    if any(off == komaset.ADJ_ROW_OFF for off, _ in writes) and link.run(link.look_layout) is None:
+        raise BridgeError(422, "This bridge does not know how this camera's Koma stores looks. Nothing was sent.",
+                          code="look_layout")
     wait = link.kset_busy_wait_s if busy_wait_s is None else busy_wait_s
     results, bad, retries, busy_s = [], None, 0, 0.0
     link.hold_live()  # in ahead of the live stream's next pull, like a key press
@@ -1709,13 +1823,20 @@ def press_key(link: Link, code: int, action: int) -> dict:
         raise BridgeError(400, f"Key codes are 0..{len(KEY_NAMES) - 1}.")
     if action not in KEY_ACTIONS:
         raise BridgeError(400, "action is 0 (release), 1 (hold) or 3 (tap).")
-    if not link.remote_on:
-        raise BridgeError(409, REMOTE_OFF_MESSAGE, code="remote_off")
     argument = f"keyset,{action},{code}"
 
     def fn(s):
+        if not link.remote_on:
+            raise BridgeError(409, REMOTE_OFF_MESSAGE, code="remote_off")
         log = []
-        return _cctl(s, argument, log), log
+        # A full press starts a card write too. A key release is never held back for that.
+        pending = link.shot_pending
+        if code == KEY_FULL and action in (KEY_TAP, KEY_HOLD):
+            link.shot_pending = True
+        ok = _cctl(s, argument, log)
+        if not ok:
+            link.shot_pending = pending
+        return ok, log
     link.hold_live()  # let the key in ahead of the streams' next frame
     try:
         ok, log = link.run(fn)
@@ -1728,10 +1849,10 @@ def press_key(link: Link, code: int, action: int) -> dict:
 def set_dial(link: Link, n: int) -> dict:
     if not 0 <= n <= 8:
         raise BridgeError(400, "The virtual dial takes 0..8.")
-    if not link.remote_on:
-        raise BridgeError(409, REMOTE_OFF_MESSAGE, code="remote_off")
 
     def fn(s):
+        if not link.remote_on:
+            raise BridgeError(409, REMOTE_OFF_MESSAGE, code="remote_off")
         log = []
         ok = _cctl(s, f"diaset,{n}", log)
         if ok:
@@ -2625,7 +2746,9 @@ def main(argv=None) -> int:
     ap.add_argument("--mock-koma", action="store_true",
                     help="mock: PARAM.CUR is a Koma camera's (KOMA header, look store, KSIO sub-header, GR II layout)")
     ap.add_argument("--mock-earlier", action="store_true",
-                    help="mock: as --mock-koma, on an earlier (pre-1.0) Koma build: firmware tag 240K2, not 240K1.0")
+                    help="mock: as --mock-koma, on an earlier (pre-1.0) Koma build: firmware tag 240K2, not 240K1.1")
+    ap.add_argument("--mock-koma10", action="store_true",
+                    help="mock: as --mock-koma, on Koma 1.0 (firmware tag 240K1.0 and the 1.0 look layout)")
     ap.add_argument("--mock-patterns", action="store_true",
                     help="mock: the drawn test photos and moving live pattern, not the sample frames from "
                          "tools/komaapp/design/samples (the default when that folder is there)")
@@ -2663,8 +2786,9 @@ def main(argv=None) -> int:
         import mockcard
         from mockcard import MockBody, NOTICE, SAMPLES_DIR
         backend = MockBackend(MockBody(reboot_s=a.mock_reboot_s, returns_after_poff=not a.mock_stays_off,
-                                       tether=a.mock_tether, koma=a.mock_koma or a.mock_earlier,
-                                       **({"koma_tag": mockcard.EARLIER_MOCK_TAG} if a.mock_earlier else {}),
+                                       tether=a.mock_tether, koma=a.mock_koma or a.mock_earlier or a.mock_koma10,
+                                       koma_tag=mockcard.EARLIER_MOCK_TAG if a.mock_earlier else
+                                       mockcard.MOCK_TAG_10 if a.mock_koma10 else mockcard.MOCK_TAG,
                                        samples=None if a.mock_patterns or not SAMPLES_DIR.is_dir() else SAMPLES_DIR))
         if a.mock_hw:
             backend.body.hw_timings()

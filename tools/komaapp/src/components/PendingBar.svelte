@@ -6,7 +6,7 @@
   import {komaVersion} from '../engine/engine.js';
   import {startApply, A} from '../lib/apply.svelte.js';
   import {connected} from '../lib/camera.svelte.js';
-  import {clean, showValue, saveBytes, STATE} from '../lib/words.js';
+  import {clean, showValue, saveBytes, STATE, SAVE_FAILED} from '../lib/words.js';
   import Sheet from './Sheet.svelte';
   import OnCamera from './OnCamera.svelte';
 
@@ -21,6 +21,7 @@
   const needsKoma = $derived.by(() => { void S.rev; return !card && !!B.orig && komaVersion(B.orig) === null && all.some(f => f.page === 'koma'); });
   let review = $state(false);
   let saved = $state(false);
+  let saveErr = $state('');
 
   // The read-back rows are the named settings; the whole-block rule checks everything else (apply.svelte.js).
   // The camera holds other settings (changed on its body, or another GR): Apply to this GR reads it, keeps the edits
@@ -36,7 +37,9 @@
   }
   async function save() {
     review = false;
-    if (await saveBytes(withChecksum(B.blk), 'PARAM.DAT')) saved = true;
+    saveErr = '';
+    try { if (await saveBytes(withChecksum(B.blk), 'PARAM.DAT')) saved = true; }
+    catch (e) { saveErr = SAVE_FAILED; }
   }
   function key(e) {
     if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || n === 0) return;
@@ -52,7 +55,8 @@
 {#if n > 0}
   <div class="pbar" role="region" aria-label="Pending changes" data-testid="pending-bar">
     <span class="count micro" aria-live="polite"><span class="num">{n}</span> <span class="word">{n === 1 ? 'change' : 'changes'}</span></span>
-    {#if needsKoma}<span class="small muted nk">Koma settings need Koma on the camera.</span>
+    {#if saveErr && card}<span class="small nk" role="alert">{saveErr}</span>
+    {:else if needsKoma}<span class="small muted nk">Koma settings need Koma on the camera.</span>
     {:else if !card && !connected() && !A.open}<span class="small muted nk" data-testid="apply-why">The camera is not connected.</span>
     {:else if !card}<span class="small muted how" data-testid="apply-how">{STATE.applyRestarts}</span>{/if}
     <span class="sp"></span>

@@ -20,18 +20,20 @@ Komaは、リコーの初代GR DIGITAL（2005年）に後継のGRが備える撮
 - オートISOの上限と、シャッター速度の低速限界。
 - 液晶モニターに白とび警告とフォーカスピーキングを表示。
 - 最長240秒の長時間露光。
-- カメラ本体のメニューにKOMAタブを追加。GR II風のメニュー構成も選べます。
+- メニューはSHOOTING、CUSTOM、SETUPの3つのタブ。Komaの項目が純正の項目と並びます。
 
 ### 21種類のルック
 
-- モノクロ10種、カラー6種、STANDARD、SELECT（1色だけ残し、ほかはモノクロ）、カスタム枠3つ。すべてIMG SET（画像設定）から選びます。
+- モノクロ10種、カラー6種、STANDARD、SELECT（1色だけ残し、ほかはモノクロ）、カスタム枠3つ。すべてSHOOTING > IMAGE CONTROLから選びます。
 - GR IIIのハードモノトーンとソフトモノトーン。GR DIGITAL IVのものをもとに作ったブリーチバイパス。
-- どのルックも編集できます。トーンカーブ8種、コントラスト、キー（明るさ）、シャドウ、ハイライト、モノクロ用フィルター、調色、彩度、暖かさ、ティント、シャープネス、粒状感（グレイン）、周辺減光を調整できます。
-- よく使うルックをADJレバーに割り当てられます。
+- STANDARD以外のルックは編集できます。トーンカーブ8種、コントラスト、キー（明るさ）、シャドウ、ハイライト、モノクロ用フィルター、調色、彩度、暖かさ、ティント、シャープネス、粒状感（グレイン）、周辺減光を調整できます。
+- ADJ.ダイヤルで切り替えるルックを選べます。
+- MY SETTINGSで、ほかの設定と一緒にルックも呼び出せます。
 
 ### 2005年のファームウェアの修正
 
 - 日付と時刻を保持します。純正のGR DIGITALはバッテリーを長く抜いておくと日時を忘れますが、Komaが元に戻します。
+- RAW＋JPEGの保存が7〜14秒から約2〜4秒になります（カメラ1台での測定値）。
 - SDHC・SDXCカードが使えます。純正は2GBまでですが、Komaは64GBで動作を確認しています。
 - バッテリーログをカードに記録します。
 
@@ -58,21 +60,28 @@ Komaは、リコーの初代GR DIGITAL（2005年）に後継のGRが備える撮
 
 ## インストール
 
-macOS：
+リコーの2.40アップデートファイル（[リコーからダウンロード](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html)）、カードリーダー、2GB以下のSDカードが必要です。
+
+> 改造ファームウェアを書き込むと、カメラが使えなくなることがあります。
+
+**[ブラウザーでKomaをインストール](https://overscanindustries.github.io/koma/)**：パソコンのChromeかEdgeで開きます。ソフトのインストールは不要で、選んだファイルはブラウザーの外に送られません。Komaの削除とリコーのファームウェアへの復元も、同じページでできます。
+
+ほかの方法：
+
+- [`koma-setup.html`](tools/komaset/web/koma-setup.html)をダウンロードし、ローカルファイルとして開く。
+- 下のKomaアプリを使う。セットアップもできます。
+
+カメラ側のKoma 1.1はエミュレーターでのみテストしており、カメラではまだ試していません。[制限事項](docs/ja/limitations.md)を参照してください。
+
+## アプリ
+
+アプリを使うと、USB経由のテザー撮影、Webカメラ、写真の取り込み、ルックの編集ができます。[pipx](https://pipx.pypa.io)でインストールします。
 
 ```sh
-brew install overscanindustries/koma/koma
+pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
 ```
 
-LinuxとWindowsでは[pipx](https://pipx.pypa.io)を使います。
-
-```sh
-pipx install koma-gr
-```
-
-LinuxとWindowsでは、USBの設定がもう1つ必要です。[インストール](docs/ja/install.md)を参照してください。
-
-## 起動
+macOSでは先に`brew install pipx libusb`を実行します。LinuxとWindowsでは、USBの設定がもう1つ必要です。[インストール](docs/ja/install.md)を参照してください。
 
 ```sh
 koma
@@ -80,16 +89,12 @@ koma
 
 カメラのUSB CONNECTION（USB接続）をORIGINALにして電源を入れ、それからUSBケーブルをつなぎます。`koma --tray`でトレイアイコンを常駐させ、`koma doctor`でUSBを確認できます。
 
-セットアップでは、リコーの2.40アップデートファイル（[リコーからダウンロード](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html)）をもとに、パソコン上でKomaをビルドします。2GB以下のSDカードが必要です。
-
-> 改造ファームウェアを書き込むと、カメラが使えなくなることがあります。
-
 ## 画面
 
 | | |
 |---|---|
-| <img src="docs/assets/screens/looks.png" alt="Looks：最後に撮った写真に21種類のルックを適用した一覧。MONOが選択され、ADJレバーに割り当て済み" width="400"> | <img src="docs/assets/screens/overview-dark.png" alt="Komaアプリの概要画面：接続中のカメラ、現在のルック（MONO）、ファームウェアとKomaのバージョン、最後に撮った写真" width="400"> |
-| ルックを選びます。カメラのIMG SETに表示されます。 | カメラ、現在のルック、最後に撮った写真を確認します。 |
+| <img src="docs/assets/screens/looks.png" alt="Looks：最後に撮った写真に21種類のルックを適用した一覧。MONOを選択中" width="400"> | <img src="docs/assets/screens/overview-dark.png" alt="Komaアプリの概要画面：接続中のカメラ、現在のルック（MONO）、ファームウェアとKomaのバージョン、最後に撮った写真" width="400"> |
+| ルックを選びます。カメラのIMAGE CONTROLに表示されます。 | カメラ、現在のルック、最後に撮った写真を確認します。 |
 | <img src="docs/assets/screens/shoot.png" alt="Shoot：カメラのライブビュー、露出・ISO・ホワイトバランス、シャッターボタン、このセッションで撮った写真" width="400"> | <img src="docs/assets/screens/photos.png" alt="Photos：日付ごとにまとめたカメラ内の写真とImportボタン" width="400"> |
 | ライブビューでテザー撮影します。 | カードから新しい写真を取り込みます。 |
 | <img src="docs/assets/screens/settings.png" alt="Settings：カメラのメニュー項目、保留中の変更2件、ReviewボタンとApplyボタン" width="400"> | <img src="docs/assets/screens/webcam.png" alt="Webcam：OBS Virtual Cameraとして表示されたカメラの映像と、通話アプリ側の手順" width="400"> |

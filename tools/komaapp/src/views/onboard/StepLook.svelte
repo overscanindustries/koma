@@ -1,5 +1,5 @@
 <script>
-  // Pick a look: the IMG SET list (21 looks, camera order; names, groups and one-liners from lib/looks.js), the
+  // Pick a look: the camera's list (21 looks, in its order; names, groups and one-liners from lib/looks.js), the
   // active one marked, the chosen one drawn on the sample photo beside the list (LookPreview: the Looks try-on). Picking
   // writes it to the camera's RAM over USB and reads it back (lib/onboardLook.js). No
   // optimistic state.

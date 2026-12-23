@@ -4,12 +4,14 @@
   // flow, which reads every value back. The bytes that belong to the body (counters, battery, boot values) are never
   // rolled back.
   import {S, B, adopt, readFromCamera, readBlock, readFailText, saveBlock, withChecksum, pending, map, userField} from '../../lib/settings.svelte.js';
+  import {convertLooks} from '../../lib/lookLayout.js';
+  import * as E from '../../engine/engine.js';
   import {startApply} from '../../lib/apply.svelte.js';
   import {connected} from '../../lib/camera.svelte.js';
   import {komaFacts, rest} from '../../lib/overview.svelte.js';
   import {setupEntry} from '../../lib/onboard.svelte.js';
   import SpecSheet from '../../components/ui/SpecSheet.svelte';
-  import {inspectBlock, today, clean, showValue, differs, plural, komaOnCamera} from '../../lib/words.js';
+  import {inspectBlock, today, clean, showValue, differs, plural, komaOnCamera, SAVE_FAILED, DAMAGED} from '../../lib/words.js';
   import FileDrop from '../../components/FileDrop.svelte';
   import Sheet from '../../components/Sheet.svelte';
   import OnCamera from '../../components/OnCamera.svelte';
@@ -25,6 +27,7 @@
   let saveErr = $state('');
   let saving = $state(false);
   let cardSaved = $state(false);
+  let cardErr = $state('');
   const has = $derived.by(() => { void S.rev; return !!B.orig; });
   // What is being saved, from facts already read (no new read). The camera's name is the nav's (NavStatus).
   const k = $derived(komaFacts());
@@ -52,32 +55,41 @@
         return;
       } finally { saving = false; }
     }
-    const used = bytes && await saveBlock(withChecksum(bytes), 'GR-settings-' + today() + '.dat');
-    if (used) savedNote = 'Saved as ' + used + '.';
+    try {
+      const used = bytes && await saveBlock(withChecksum(bytes), 'GR-settings-' + today() + '.dat');
+      if (used) savedNote = 'Saved as ' + used + '.';
+    } catch (e) { saveErr = SAVE_FAILED; }
   }
   function pick(b, n) {
     const info = inspectBlock(b, n, S.mapKV);
     if (!info.ok) return info.msg;
+    if (E.storedChecksum(b) !== E.computeChecksum(b)) return DAMAGED;
     restore = {bytes: b, name: n, info};
     savedNote = '';
     return '';
   }
+  // The backup with its looks in the layout of the camera whose settings are loaded, when there is one.
+  const looked = $derived.by(() => { void S.rev; return !restore ? null : B.orig ? convertLooks(B.orig, restore.bytes) : restore.bytes; });
   // What a restore would change on this camera, against the block read from it (when it was read).
   const diff = $derived.by(() => {
     void S.rev;
     const M = map();
     if (!restore || !M || !B.orig) return null;
-    return M.fields.filter(f => userField(f) && differs(f, B.orig, restore.bytes));
+    return M.fields.filter(f => userField(f) && differs(f, B.orig, looked));
   });
   // The rows are worked out against the camera's block at send time; done is the whole-block rule (apply.svelte.js).
   // The camera holding other settings than were read: Restore to this GR reads it and restores again.
   function toCamera() {
     savedNote = '';
-    startApply({bytes: restore.bytes, base: B.orig, title: 'Restore to camera',
+    startApply({bytes: looked, base: B.orig, title: 'Restore to camera',
       onDone: now => { adopt(now); restore = null; }, rereadLabel: 'Restore to this GR',
       onReread: async () => { await readFromCamera(); if (!S.readError && restore) toCamera(); }});
   }
-  async function toCard() { savedNote = ''; if (await saveBlock(withChecksum(restore.bytes), 'PARAM.DAT')) cardSaved = true; }
+  async function toCard() {
+    savedNote = ''; cardErr = '';
+    try { if (await saveBlock(withChecksum(looked), 'PARAM.DAT')) cardSaved = true; }
+    catch (e) { cardErr = SAVE_FAILED; }
+  }
   const effect = $derived(!diff ? 'Writes the backup to this camera.'
     : diff.length ? 'Writes ' + plural(diff.length, 'setting', 'settings') + ' to this camera.'
     : 'Every listed setting already matches.');
@@ -117,7 +129,7 @@
       <ul class="changes" aria-label="What changes">
         {#each diff as f (f.name)}
           <li><span class="cam">{clean(f.label)}</span>
-            <span class="vals"><span class="old">{showValue(f, B.orig)}</span><span class="to">to</span><span>{showValue(f, restore.bytes)}</span></span></li>
+            <span class="vals"><span class="old">{showValue(f, B.orig)}</span><span class="to">to</span><span>{showValue(f, looked)}</span></span></li>
         {/each}
       </ul>
     {/if}
@@ -130,6 +142,7 @@
         <span class="small muted effect">{effect}</span>
       {/if}
     </div>
+    {#if cardErr}<StatusLine tone="bad" text={cardErr} />{/if}
     <div class="more">
       <Details label="What a restore leaves alone">
         <p class="small muted">The counters that belong to this body (file numbers, shots taken), its battery history, the

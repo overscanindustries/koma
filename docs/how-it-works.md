@@ -30,7 +30,7 @@ Two images have been built and flashed. The first added only the card loader. Th
 | Package read from | `/ATA1/GRMOD.BIN` | `/ATA1/GRMOD.BIN`, else `/IROM/GRMOD.BIN` |
 | Diff | 344 B cave + 4 B hook + marker | 2,052 B in 54 runs over the first image |
 
-The SDHC image's driver initialises SD 2.0 cards (CMD8, ACMD41 with HCS, CSD v2) and uses block addressing for high-capacity cards. SDSC cards still run the stock driver bytes. The stock file system never mounts a high-capacity card on its own; the `widefs` package feature converts the FAT layer to sector numbers and mounts it. The card is not mounted when the loader runs, so the loader cannot read `GRMOD.BIN` from an SDHC/SDXC card; the package must be in internal memory. Design and proofs: [analysis/sdhc/driver](../analysis/sdhc/driver/README.md), [widefs](../analysis/sdhc/widefs/README.md).
+The SDHC image's driver initialises SD 2.0 cards (CMD8, ACMD41 with HCS, CSD v2) and uses block addressing for high-capacity cards. SDSC cards still run the stock driver bytes. The stock file system never mounts a high-capacity card on its own; the `widefs` package feature converts the FAT layer to sector numbers and mounts it. The card is not mounted when the loader runs, so the loader cannot read `GRMOD.BIN` from an SDHC/SDXC card; the package must be in internal memory. Design and proofs: [internals 11](internals/11-modification-playbook.md).
 
 Load order (`HW`): the loader tries `/ATA1/GRMOD.BIN` first. Only if that open fails does it mount `/IROM` (if needed) and open `/IROM/GRMOD.BIN`. A card package always wins. A firmware flash does not touch internal memory, so an installed package should survive reflashing (`INFERRED`; no reflash with a package present has been recorded).
 
@@ -100,7 +100,7 @@ A still is processed in two develop passes. Koma hooks the call to the stock mon
 | `0x120180d8` | Chroma coring: removes Cb (low field) and Cr (high field) below the field value; a dead zone, not an offset | `HW` |
 | `0x12018028`, `2c`, `30` | IQ hue matrix, clip, offset: writes have no effect | `HW` |
 
-One tone curve serves all channels, so per-channel looks such as cross processing are not possible. Live view runs Ricoh's monitor preset on every return to live view; the `preview` feature re-applies part of the look after those calls (`EMU`). Pipeline detail: [internals 06](internals/06-image-pipeline-and-color.md). Register probes: [colourprobe](../analysis/koma-0.1/colourprobe.md).
+One tone curve serves all channels, so per-channel looks such as cross processing are not possible. Live view runs Ricoh's monitor preset on every return to live view; the `preview` feature re-applies part of the look after those calls (`EMU`). Pipeline detail: [internals 06](internals/06-image-pipeline-and-color.md).
 
 ## The menu
 
@@ -113,7 +113,7 @@ In ORIGINAL USB mode the camera speaks a Ricoh vendor protocol of text commands 
 - Tether: stock forces the USB state whenever a cable is attached, so `-CCTL keyset` presses are ignored. One exclusive redirect at `0x4fe44` in the app-state resolver lets the dial state win after `-CCTL remtin`, so keys and the shutter work while the USB session stays up. `remtout` or unplugging hands control back.
 - Live view: `-LVFR <mode>,<seq>` returns one frame from the live-view ring. Mode 0 is grey 160x120, mode 1 JPEG 320x240, mode 2 the on-screen-display layer (360x240, 4 bpp with palette, for a body with a broken LCD), mode 3 JPEG 640x240.
 - Settings: `-KSET` writes one settings byte in RAM within a checked window and applies it; `-KGET` reads; `-KSTA` returns a state snapshot; `-PEEK` reads RAM in `0x1a8000..0x3e5000`.
-- Stall fix: the second remote session after a `remtout` stalled for about 10-20 s because an LCD mutex was left held. `stallfix` corrects it, switchable through one settings byte (`HW`; [root cause](../analysis/stall/ROOT-CAUSE.md)).
+- Stall fix: the second remote session after a `remtout` stalled for about 10-20 s because an LCD mutex was left held. `stallfix` corrects it, switchable through one settings byte (`HW`; [internals 13](internals/13-display-live-view-and-usb-streaming.md)).
 
 Live-view streaming internals: [internals 13](internals/13-display-live-view-and-usb-streaming.md).
 
@@ -125,7 +125,7 @@ Emulator results are tagged `EMU`; a feature is `HW` only after a camera has run
 
 ## Emulator limits
 
-Verified gaps ([emulator-limits](../archive/research/emulator-limits.md)):
+Verified gaps ([internals 10](internals/10-emulator-and-tooling.md)):
 
 - CPU1 is not emulated. All replies from the second processor (power, battery, keys, lens) are fabricated, so faults in that exchange (such as the ADJ timeout) do not reproduce.
 - There is no sensor, AFE, lens motor, flash circuit or real LCD. Register effects on the image must be measured on a camera.

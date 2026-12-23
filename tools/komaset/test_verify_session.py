@@ -95,6 +95,34 @@ class Sessions(unittest.TestCase):
         rc, out = run(self.card)
         self.assertEqual(rc, 1, out)
 
+    def test_damaged_boot_log_is_attention(self):
+        p = self.card / "KOMALOG.TXT"
+        clean = p.read_text()
+        end = clean.rindex("END")
+        cases = {
+            "damaged or repeated": [clean[:end] + "STAGE=00000003\n" + clean[end:], clean[:end] + "garbage\n" + clean[end:]],
+            "memory check failed": [clean[:end] + row + "\n" + clean[end:] for row in ("CANRY=8000B134", "SMC2 =00000000",
+                                                                                      "FRESH=00000000")],
+            "trailer missing": [clean[:end]],
+            "build id: --": ["\n".join(x for x in clean.splitlines() if not x.startswith("BUILD")) + "\n"],
+        }
+        for want, texts in cases.items():
+            for text in texts:
+                p.write_text(text)
+                rc, out = run(self.card)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(want, out)
+
+    def test_failed_marker_write_is_attention(self):
+        import komaset as K
+        blk = bytearray((self.card / "PARAM.CUR").read_bytes())
+        blk[0x8DE] = 1
+        K.set_checksum(blk, K.Map(HERE / "settings-map.json"))
+        (self.card / "PARAM.CUR").write_bytes(blk)
+        rc, out = run(self.card)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("marker write failed", out)
+
 
 if __name__ == "__main__":
     unittest.main()

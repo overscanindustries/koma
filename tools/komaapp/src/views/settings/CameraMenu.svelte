@@ -5,7 +5,7 @@
   import {komaVersion, uintOf} from '../../engine/engine.js';
   import {clean, showValue, differs, plainHelp, STATE} from '../../lib/words.js';
   import {lsGet, lsSet} from '../../lib/bridge.js';
-  import {currentName, storeOk, lookIA} from '../../lib/looksStore.js';
+  import {currentName, storeOk, hasAdj, oneMenu} from '../../lib/looksStore.js';
   import {W as LW} from '../../lib/looksWords.js';
   import FieldControl from '../../components/FieldControl.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -17,21 +17,21 @@
   const IN_MODE = new Set(['menu_layout', 'koma_features']);
   // Shoot changes these on the camera as it runs.
   const LIVE = new Set(['exposure_comp', 'iso', 'white_balance']);
-  // The layout the camera's MENU LAYOUT setting picks (as loaded, so an unapplied change does not move the tabs).
+  // Koma 1.1's menu, or the one the MENU LAYOUT setting of Koma 1.0 picks (as loaded, so an unapplied change does not move the tabs).
   function setting(name, b) {
     const M = map(), f = M && M.byName[name];
     return f && b && komaVersion(b) !== null ? Number(uintOf(f, b)) : null;
   }
-  const layout = $derived.by(() => { void S.rev; return layoutFor(setting('menu_layout', B.orig)); });
+  const layout = $derived.by(() => { void S.rev; return layoutFor(setting('menu_layout', B.orig), oneMenu(B.orig)); });
   const tabs = $derived.by(() => { void S.rev; return S.map === 'ready' ? buildMenu(map(), userField, layout) : []; });
-  // With Koma, IMG SET is the look list: the row shows the look the camera uses
+  // With Koma, this row is the look list (IMAGE CONTROL; IMG SET on Koma 1.0): it shows the look the camera uses
   // (STANDARD for plain NORMAL, a stock value as its ghost entry) and links into Looks, where looks are set and edited.
   // A Koma with an older look store keeps the stock IMG SET row: Looks does not write that store.
   const look = $derived.by(() => { void S.rev; return B.blk && storeOk(B.blk) ? currentName(B.blk) : ''; });
-  // With the Look IA the camera's list holds the 21 looks alone: the stock entries whose values sit behind IMG SET
-  // (SETTING1/2, B&W, B&W (TE)) are hidden from it and their detail screens with them. The row then holds IMG SET alone; builds before the Look IA still list them, so they stay there.
-  const lookIa = $derived.by(() => { void S.rev; return !!B.blk && lookIA(B.blk); });
-  function fieldsOf(r) { return lookIa && r.fields[0].name === 'img_set' ? r.fields.slice(0, 1) : r.fields; }
+  // From Koma 1.0 on that list holds the 21 looks alone, without the stock entries (SETTING1/2, B&W, B&W (TE)) and their
+  // detail screens; builds before it still list them.
+  const looksOnly = $derived.by(() => { void S.rev; return !!B.blk && hasAdj(B.blk); });
+  function fieldsOf(r) { return looksOnly && r.fields[0].name === 'img_set' ? r.fields.slice(0, 1) : r.fields; }
   let tab = $state(lsGet('koma.menuTab') || 'shooting');
   let q = $state('');
   let changedOnly = $state(false);
@@ -48,10 +48,13 @@
     if (r.fields.length > 1 && main.name === 'pic_quality') return r.fields.slice(0, 2).map(f => showValue(f, B.blk)).join(' · ');
     return showValue(main, B.blk);
   }
-  function rowLabel(r) { return r.label || ROW_LABEL[r.key] || clean(r.fields[0].label); }
+  function rowLabel(r) {
+    if (r.key === 'img_set' && look && layout === 'koma') return 'IMAGE CONTROL';
+    return r.label || ROW_LABEL[r.key] || clean(r.fields[0].label);
+  }
   function matches(r, needle) {
     // the help the row shows: with Koma's looks, IMG SET's own line, not the stock list's
-    return fieldsOf(r).some(f => [clean(f.label), f.name === 'img_set' && look ? LW.imgSetHelp : f.help, ROW_LABEL[f.name]]
+    return fieldsOf(r).some((f, i) => [clean(f.label), i ? '' : rowLabel(r), f.name === 'img_set' && look ? LW.imgSetHelp : f.help, ROW_LABEL[f.name]]
       .some(t => String(t || '').toLowerCase().includes(needle)));
   }
 

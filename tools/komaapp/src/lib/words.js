@@ -109,10 +109,12 @@ export function komaVersionText(v) {
 export function komaVersionNumber(v) { return komaVersionText(v).replace(/^Koma /, ''); }
 
 // Koma on a camera, for a row labelled Koma: this computer's release when the camera runs this computer's build
-// (kind 'koma-current', lib/onboard.svelte.js classify), "An earlier Koma build" for a build this one replaces or an
-// earlier build's tag, else the release the tag names, else the plain fact that Koma runs.
+// (kind 'koma-current', lib/onboard.svelte.js classify), an older release by its number, "An earlier Koma
+// build" for any other build this one replaces or an earlier build's tag, else the release the tag names, else the plain fact that Koma runs.
 export function komaOnCamera(tag, {kind = null, pkgVersion = null} = {}) {
   if (kind === 'koma-current') return komaVersionNumber(tag) || komaVersionNumber(pkgVersion) || INSTALLED;
+  const release = releaseOfTag(tag);
+  if (kind === 'koma-older' && release && pkgVersion && compareRelease(release, pkgVersion) < 0) return komaVersionNumber(tag);
   if (kind === 'koma-older' || earlierTag(tag)) return EARLIER_BUILD;
   return komaVersionNumber(tag) || INSTALLED;
 }
@@ -133,12 +135,16 @@ export function inspectBlock(b, name, mapKV) {
     how: how ? how[0].toUpperCase() + how.slice(1) : ''};
 }
 
+export const SAVE_FAILED = 'The file could not be saved. Check the card or folder and try again.';
+export const DAMAGED = 'This file is damaged: its checksum does not match. Choose another one.';
+
 export function today() {
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 
-// Save bytes: a save dialog where the browser has one (the file can go straight to the card), else a download.
+// Save bytes: a save dialog where the browser has one (the file can go straight to the card), else a download. False when
+// the dialog was cancelled; throws when the file could not be written.
 export async function saveBytes(bytes, name) {
   const blob = new Blob([bytes], {type: 'application/octet-stream'});
   if (window.showSaveFilePicker) {
@@ -146,7 +152,10 @@ export async function saveBytes(bytes, name) {
       const fh = await window.showSaveFilePicker({suggestedName: name});
       const w = await fh.createWritable(); await w.write(blob); await w.close();
       return true;
-    } catch (e) { if (e && e.name === 'AbortError') return false; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return false;
+      throw e;
+    }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;

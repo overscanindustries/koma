@@ -33,7 +33,7 @@ sys.path.insert(0, str(DESIGN))
 
 import komabridge as KB  # noqa: E402
 import komaset  # noqa: E402
-from mockcard import MockBody, FOLDER, block_checksum  # noqa: E402
+from mockcard import MockBody, FOLDER, block_checksum, MOCK_TAG  # noqa: E402
 
 MAP = komaset.Map(HERE.parent / "settings-map.json")
 
@@ -64,17 +64,10 @@ def free_port():
 
 
 class Bridge:
-    def __init__(self, scale=0.25, plugged=True, koma=True, samples=False, photos=True, reboot_s=2.0, tag=None):
-        self.body = MockBody(tether=True, reboot_s=reboot_s, koma=koma).hw_timings(scale)
-        if tag is not None:  # a firmware tag as recorded on hardware (240K2, Rev024M), checksum fixed
-            import mockcard as MC
-            cur = bytearray(self.body.card["/EXT0/PARAM.CUR"])
-            cur[MC.KSIO_TAG_OFF:MC.KSIO_TAG_OFF + 7] = tag.ljust(7, b"\0")
-            cur[0xFFC:] = MC.block_checksum(cur)
-            self.body.card["/EXT0/PARAM.CUR"] = bytes(cur)
-        if samples:
-            import samples as S
-            S.use_samples(self.body)
+    def __init__(self, scale=0.25, plugged=True, koma=True, samples=False, photos=True, reboot_s=2.0, tag=MOCK_TAG):
+        # samples: the real photos of testdata/photos on the simulated card
+        self.body = MockBody(tether=True, reboot_s=reboot_s, koma=koma, koma_tag=tag.ljust(7, b"\0"),
+                             samples=HERE / "testdata" / "photos" if samples else None).hw_timings(scale)
         if not photos:
             for key in [k for k in self.body.card if k.startswith(FOLDER + "/")]:
                 del self.body.card[key]
@@ -215,7 +208,7 @@ class PolishE2E(unittest.TestCase):
 
     # ---------------------------------------------------------------- Overview
     def test_overview_is_a_rich_calm_home(self):
-        """A real photo with time and exposure (EXIF), the look large, firmware and the real Koma version (1.0 from
+        """A real photo with time and exposure (EXIF), the look large, firmware and the real Koma version (1.1 from
         the firmware tag, not the store's header byte 1), one primary action, no file name, identity once."""
         br = self.bridge(samples=True)
         pg = self.page(br)
@@ -223,12 +216,12 @@ class PolishE2E(unittest.TestCase):
         self.wait(pg, "() => document.querySelector('[data-testid=overview-look] a')?.firstChild?.nodeValue === 'MONO'", 20, "the look")
         self.wait(pg, "() => !!document.querySelector('[data-testid=overview-primary]')", 20, "the primary action")
         cap = pg.inner_text("[data-testid=last-caption]")
-        # R0015720 (B&W): f/2.4, 1/3 s, ISO 400 (EXIF); the date too, as the photo was not taken today (when())
-        self.assertRegex(cap, r"^Last photo · (\d{4}/\d\d/\d\d · )?\d\d:\d\d · F2\.4 1/3 ISO 400$")
+        # R0015713: f/2.4, 1 s, ISO 154 (EXIF); the date too, as the photo was not taken today (when())
+        self.assertRegex(cap, r"^Last photo · (\d{4}/\d\d/\d\d · )?\d\d:\d\d · F2\.4 1″ ISO 154$")
         spec = pg.inner_text("[data-testid=overview-spec]")
         self.assertRegex(spec, r"Firmware\s+2\.40")
-        self.assertRegex(spec, r"Koma\s+1\.0")
-        self.assertEqual(pg.inner_text("[data-testid=spec-layout] a"), "GR II")             # the layout row links to Koma mode
+        self.assertRegex(spec, r"Koma\s+1\.1")
+        self.assertEqual(pg.locator("[data-testid=spec-layout]").count(), 0)                  # one menu: nothing to name
         self.assertNotRegex(spec, r"Koma\s+1(?!\.)")
         self.assertEqual(pg.inner_text("[data-testid=overview-primary]"), "Start live view")
         self.assertEqual(pg.locator("main .btn.primary:visible").count(), 1)                  # one primary per view
@@ -241,10 +234,10 @@ class PolishE2E(unittest.TestCase):
         w = pg.evaluate("() => { const i = document.querySelector('[data-testid=last-photo]'); return [i.getBoundingClientRect().width, i.naturalWidth]; }")
         self.assertLessEqual(w[0], w[1] + 0.5)
         pg.click("summary:has-text('Details')")
-        self.assertIn("R0015720.JPG", pg.inner_text("[data-testid=overview-details]"))
-        self.assertIn("240K1.0", pg.inner_text("[data-testid=overview-details]"))
+        self.assertIn("R0015713.JPG", pg.inner_text("[data-testid=overview-details]"))
+        self.assertIn("240K1.1", pg.inner_text("[data-testid=overview-details]"))
         self.assertEqual(pg.locator("nav[aria-label='Go to']").count(), 0)                  # the nav is not repeated
-        self.assertEqual(pg.inner_text("[data-testid=overview-photos]"), "8 photos on the card")  # design/samples: 8 frames
+        self.assertEqual(pg.inner_text("[data-testid=overview-photos]"), "6 photos on the card")
         if VIEW is PHONE:
             self.assertIn("Project Koma.", pg.inner_text("main"))
         else:  # 7 / 5: one top-aligned column (look, facts, action, count) that starts on the photo's top edge
@@ -615,7 +608,6 @@ class PolishE2E(unittest.TestCase):
         pg.goto(br.url + "#/shoot")
         self.wait(pg, "() => !document.querySelector('[data-testid=shutter]').disabled", 30, "remote control on")
         pg.click("[data-testid=remote-panel]")
-        pg.click("#pp-remote summary")
         self.assertNotIn("Keyboard", pg.inner_text("#pp-remote"))                              # listed once, in Advanced
 
     def test_reduced_motion_stills_everything(self):
@@ -628,20 +620,21 @@ class PolishE2E(unittest.TestCase):
 
 
 class LooksCatalog(unittest.TestCase):
-    """src/lib/looks.js, the one look array: 21 entries in naming.md's IMG SET order, ids and
+    """src/lib/looks.js, the one look array: 21 entries in the camera's order (lookpicker.py ORDER), ids and
     names as the settings map stores them, every line a fragment (no terminal period). No browser needed."""
 
-    def test_looks_follow_naming_and_the_map(self):
+    def test_looks_follow_the_camera_and_the_map(self):
         import re
         src = (HERE.parents[1] / "komaapp" / "src" / "lib" / "looks.js").read_text()
         rows = re.findall(r"\{id: (\d+), name: '([^']+)', group: '(\w+)', line: (?:\"([^\"]+)\"|'([^']+)')\}", src)
         self.assertEqual(len(rows), 21)
-        naming = (HERE.parents[2] / "archive" / "design" / "naming.md").read_text()
-        order = re.search(r"IMG SET list, 21 entries, GR III order: (.+?)\.\n", naming).group(1).split(", ")
-        self.assertEqual([r[1] for r in rows], order)
+        picker = HERE.parents[1] / "koma" / "features" / "lookpicker.py"
+        order = re.search(r"^ORDER = \(([\d,\s]+)\)", picker.read_text(), re.M) if picker.is_file() else None
+        if order:
+            self.assertEqual([int(r[0]) for r in rows], [int(x) or 21 for x in re.findall(r"\d+", order.group(1))])
         stored = MAP.by_name["recipe_rcp_active"].values
         for i, name, group, a, b in rows:
-            self.assertEqual(stored[int(i)], name)
+            self.assertEqual(stored[int(i)].removesuffix(" (1.0)"), name)
             line = a or b
             self.assertFalse(line.endswith("."), line)
         self.assertEqual([r[2] for r in rows].count("mono"), 11)

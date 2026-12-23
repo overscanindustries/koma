@@ -196,19 +196,19 @@ export function cameraState(id) {
   return B.orig ? LS.lookState(B.orig, id) : LS.stockState(id, LS.adjDefault(id));
 }
 
-// Does the Koma on the camera have the Look IA's STANDARD values and ADJ LEVER flags (looksStore.js lookIA)? Without
-// a block (no camera, no file) the looks show as designed; nothing is written then.
-export function lookIaOk() { void S.rev; return !B.orig || LS.lookIA(B.orig); }
+// What the Koma on the camera has (looksStore.js): an ADJ. dial list, and values for STANDARD (Koma 1.0 only). Without a
+// block (no camera, no file) the looks show as on the current Koma; nothing is written then.
+export function adjOk() { void S.rev; return !B.orig || LS.hasAdj(B.orig); }
+export function stdOk() { void S.rev; return !!B.orig && LS.hasStd(B.orig); }
 
-// A look's draft as far as it can reach this camera: before the Look IA, STANDARD's values and every ADJ LEVER change
-// are set aside (kept for a camera that has them, never shown or sent here).
+// A look's draft as far as it can reach this camera: STANDARD's values and ADJ. dial changes that its Koma has no place
+// for are set aside (kept for a camera that has them, never shown or sent here).
 function draftOf(id) {
   const d = drafts.get(id);
-  if (!d || lookIaOk()) return d ? d.st : null;
-  if (id === LS.STD) return null;
+  const own = id !== LS.STD || stdOk(), adj = adjOk();
+  if (!d || (own && adj)) return d ? d.st : null;
   const cur = cameraState(id);
-  if (d.st.adj === cur.adj) return d.st;
-  const st = {...clone(d.st), adj: cur.adj};
+  const st = {...clone(own ? d.st : cur), adj: adj ? d.st.adj : cur.adj};
   return LS.sameState(st, cur) ? null : st;
 }
 export function stateOf(id) { void LK.rev; return draftOf(id) || cameraState(id); }
@@ -288,12 +288,11 @@ export function rowsFor(kind) {
     index: st => st.v, set: (st, v) => { st.v = v; }, def: () => 0});
   return rows;
 }
-// The ADJ LEVER row as the camera's editor names it (stored 0 ON, 1 OFF; shown OFF | ON, as every on/off value).
-export const ADJ_ROW = {key: 'adj', label: D.rows.rp_adjlever.label, on: D.rows.rp_adjlever.options[0],
-  off: D.rows.rp_adjlever.options[1]};
+// Whether the ADJ. dial steps to a look (the camera's list is CUSTOM, ADJ. LOOK LIST).
+export const ADJ_ROW = {key: 'adj', label: 'ADJ. DIAL', on: 'ON', off: 'OFF'};
 
 // What a draft changes against the camera, row by row, for the bar and its Review. A CUSTOM slot that held a color
-// look and went back to its stock values (MONO) changes type: its rows are listed together and undo together.
+// look and went back to its default values (MONO) changes type: its rows are listed together and undo together.
 export function changesOf(id) {
   void LK.rev; void S.rev;
   const dst = draftOf(id);

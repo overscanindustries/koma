@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -50,17 +51,31 @@ def parse_log(text):
 def section_log(root, out):
     p = find(root, "KOMALOG.TXT")
     if not p:
-        out.append("KOMALOG.TXT: not on the card. The loader never ran the telemetry init (no GRMOD.BIN,")
-        out.append("  wrong card, or the camera hung before it), or the card was write-protected.")
+        out.append("KOMALOG.TXT: not on the card. This alone does not say whether Koma loaded.")
+        out.append("  Check the package, card mount, feature mode, available space and write protection.")
         return MISS
     data = p.read_bytes()
     text = data.decode("ascii", "replace")
     f = parse_log(text)
-    header = text.startswith(LOG_HEADER)
-    out.append(f"KOMALOG.TXT: present, {len(data)} B (full record is 346 B), header {'ok' if header else 'MISSING'}, "
-               f"trailer {'ok' if text.rstrip().endswith(LOG_TRAILER) else 'missing'}")
+    lines = text.replace("\r\n", "\n").removesuffix("\n").split("\n")
+    header, trailer = lines[0] == LOG_HEADER, lines[-1] == LOG_TRAILER
+    out.append(f"KOMALOG.TXT: present, {len(data)} B, header {'ok' if header else 'MISSING'}, "
+               f"trailer {'ok' if trailer else 'missing'}")
     verdict = OK
-    if not header:
+    rows = lines[1:-1]
+    if not header or not trailer:
+        verdict = ATT
+    if (any(not re.fullmatch(r"[A-Z0-9 ]{5}=(?:[0-9a-fA-F]{8}|--------)", row) for row in rows)
+            or len({row[:5].strip() for row in rows}) != len(rows)):
+        out.append("  The boot log has damaged or repeated lines.")
+        verdict = ATT
+    if f.get("BUILD") is None:
+        verdict = ATT
+    # Old packages may lack these fields. A reported failure is never a pass.
+    canary = f.get("CANRY")
+    if ("CANRY" in f and canary != 0 and (canary is None or canary >> 30 != 3 or not canary & 0xffffff)
+            or any(k in f and f[k] != v for k, v in (("SMC2", 0xA5), ("FRESH", 0x3C)))):
+        out.append("  The startup memory check failed. Keep the log and switch off the camera.")
         verdict = ATT
     b = f.get("BUILD")
     out.append(f"  build id: {'--' if b is None else f'{b:08X}'}")
@@ -84,7 +99,7 @@ def section_log(root, out):
                     f"{pool - POOL_HW_01:+,} B vs the 0.1-bundle hardware figure 6,656 B")
         ship = pool > POOL_MIN_SHIP
         out.append(f"  POOL: {pool:,} B ({cmp_}); "
-                   + ("above 1,500 B: the mode rows can ship" if ship else "NOT above 1,500 B: the mode rows cannot ship"))
+                   + ("above the 1,500 B startup threshold" if ship else "1,500 B or less, low memory during startup"))
         if not ship:
             verdict = ATT
     return verdict
@@ -118,6 +133,9 @@ def section_cur(root, out, expect_tag, baseline):
         out.append(f"  KSIO: magic ok, version {ver}, firmware tag {tag!r}, import status {sb} = {STATUS.get(sb, 'unexpected')}")
         if expect_tag and tag != expect_tag:
             out.append(f"  tag mismatch: expected {expect_tag!r}")
+            verdict = ATT
+        if sb and blk[0x8DE] == 1:
+            out.append("  The camera could not write or clear PARAM.OK / PARAM.BAD (marker write failed). Trust the import result above, not those files.")
             verdict = ATT
         if sb == 2 or sb not in STATUS:
             verdict = ATT
@@ -159,8 +177,8 @@ def section_import(root, out):
             out.append("PARAM.DAT: 4096 B starting DONE (create did not truncate; the guard ignores it) - a finding")
             verdict = ATT
         elif len(d) == 4096:
-            out.append("PARAM.DAT: a full 4096 B block, NOT consumed. Either no import ran, or the card is write-protected "
-                       "and it will re-import every boot: take it off the card.")
+            out.append("PARAM.DAT: a full 4096 B block, NOT consumed. Check PARAM.BAD and write protection. "
+                       "Remove the file before restarting to avoid another attempt.")
             verdict = ATT
         else:
             out.append(f"PARAM.DAT: unexpected {len(d)} B - a finding")

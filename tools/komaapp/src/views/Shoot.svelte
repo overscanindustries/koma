@@ -90,7 +90,7 @@
     : !screen.phone && !stock && !unarmed && on ? 'Space takes a photo.' : '');
   const wakeAction = $derived(sh.error === NOT_AWAKE ? {label: 'Try again', onclick: SH.sync, testid: 'wake-again'} : null);
   // the photo sheet: "Photo 3 · 14:32", the session's number and the time it arrived here
-  const shotN = $derived(shotOpen ? sh.shots.length - sh.shots.indexOf(shotOpen) : 0);
+  const shotN = $derived(shotOpen ? shotOpen.n : 0);
   const shotTitle = $derived(shotOpen ? 'Photo ' + shotN + (shotOpen.at ? ' · ' + time(new Date(shotOpen.at)) : '') : 'Photo');
 
   // Remote on a phone: the picture stays pinned at the top while the buttons below drive it, under whatever the shell
@@ -177,7 +177,7 @@
         {#each sh.shots as p (p.path)}
           <!-- an interval photo stays on the card (only a press from here brings its JPEG back): a quiet numbered frame -->
           <li><button type="button" class="th" class:cur={sh.cur === p} onclick={() => (shotOpen = p)}
-            aria-label={'Open photo ' + (sh.shots.length - sh.shots.indexOf(p)) + ' of this session' + (p.src ? '' : ', ' + fileNumber(p.name))}>
+            aria-label={'Open photo ' + p.n + ' of this session' + (p.src ? '' : ', ' + fileNumber(p.name))}>
             {#if p.src}<img src={p.src} alt="" decoding="async">
             {:else}<span class="fno num" aria-hidden="true">{fileNumber(p.name)}</span>{/if}
           </button></li>

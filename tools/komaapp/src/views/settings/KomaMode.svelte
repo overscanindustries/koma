@@ -1,23 +1,29 @@
 <script>
-  // Koma mode: MENU LAYOUT and KOMA FEATURES, each a list of the camera's options with one sentence
+  // Koma mode: KOMA FEATURES, and MENU LAYOUT on Koma 1.0, each a list of the camera's options with one sentence
   // apiece. The choice goes to the pending bar like any other setting. On a stock camera the choices stay visible,
   // disabled, with the reason and the way to Koma (setup).
   import {S, B, map, setField, undoField, blk} from '../../lib/settings.svelte.js';
   import {uintOf, komaVersion} from '../../engine/engine.js';
+  import {oneMenu} from '../../lib/looksStore.js';
   import {clean, differs, showValue} from '../../lib/words.js';
   import EmptyState from '../../components/ui/EmptyState.svelte';
   import RadioRow from '../../components/ui/RadioRow.svelte';
   import {setupEntry} from '../../lib/onboard.svelte.js';
 
-  // Same descriptions as the Setup page's Koma mode task.
   const MODE_TEXT = {
     '5-TAB': "Koma's own five tabs: STILL, KOMA, PLAY, CUSTOM, SETUP.",
     'STOCK+KOMA': 'The two original tabs, plus one KOMA tab for the new features.',
     'GRII': 'Laid out as on the GR II, Koma features included.',
-    'FULL': 'Looks, shooting features and the KOMA menu.',
-    'ESSENTIALS': 'Large-card (SDHC) support and small fixes only. The menus stay stock.',
+    'FULL': 'Every Koma feature.',
   };
-  const fields = $derived.by(() => { void S.rev; const M = map(); return M ? ['menu_layout', 'koma_features'].map(n => M.byName[n]).filter(f => f && f.type === 'enum') : []; });
+  const ESSENTIAL = 'The menu, large-card (SDHC) support, settings backup, remote control and live view. No looks or shooting features.';
+  const ESSENTIAL_10 = 'Large-card (SDHC) support and small fixes only. The menus stay stock.';
+  const one = $derived.by(() => { void S.rev; return oneMenu(B.orig); });
+  function text(lab) {
+    const k = lab.toUpperCase().replace(/\s+/g, '');
+    return k === 'ESSENTIAL' ? (one ? ESSENTIAL : ESSENTIAL_10) : MODE_TEXT[k] || '';
+  }
+  const fields = $derived.by(() => { void S.rev; const M = map(); return M ? (one ? ['koma_features'] : ['menu_layout', 'koma_features']).map(n => M.byName[n]).filter(f => f && f.type === 'enum') : []; });
   const keys = f => Object.keys(f.values).map(Number).sort((a, b) => a - b);
   const cur = f => { void S.rev; return String(uintOf(f, B.blk)); };
   const was = f => { void S.rev; return String(uintOf(f, B.orig)); };
@@ -44,7 +50,7 @@
         {#each keys(f) as k}
           {@const lab = clean(f.values[k])}
           <RadioRow name={'m-' + f.name} value={String(k)} checked={!noKoma && String(k) === cur(f)} disabled={noKoma}
-            label={lab} cam text={MODE_TEXT[lab.toUpperCase().replace(/\s+/g, '')] || ''} testid={f.name + ':' + k}
+            label={lab} cam text={text(lab)} testid={f.name + ':' + k}
             note={String(k) === was(f) && ch ? 'On the camera now' : ''} onchange={() => setField(f, String(k))} />
         {/each}
       </div>

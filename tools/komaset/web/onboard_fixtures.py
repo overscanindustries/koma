@@ -1,8 +1,8 @@
 """SIMULATED cameras and cards for the setup / Update Koma tests and screenshots.
 
 Everything here plays the camera's part on mockcard.MockBody, the way the hardware behaved where it was observed:
-a JPEG's MakerNote tag 0x2 names the running firmware ('Rev0240' official, 'Rev024M' the loader Koma firmware, '240K2' the pre-release SDHC Koma firmware, '240K1.0' the Koma 1.0
-firmware and any Koma 1.0 package, which stamps its own tag at boot); Koma writes KOMALOG.TXT (its build id and start stage)
+a JPEG's MakerNote tag 0x2 names the running firmware ('Rev0240' official, 'Rev024M' the loader Koma firmware, '240K2' the pre-release SDHC Koma firmware, '240K1.0' the released
+Koma firmware; a Koma package stamps its own release's tag at boot); Koma writes KOMALOG.TXT (its build id and start stage)
 and PARAM.CUR (with the firmware tag in its KSIO sub-header) at every start. None of it is camera evidence.
 """
 from __future__ import annotations
@@ -14,12 +14,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "bridge"))
+import komainstall as KI  # noqa: E402
 import mockcard  # noqa: E402
 import selftest  # noqa: E402
 from mockcard import FOLDER, MockBody, _dirent, encode_gray_jpeg, koma_cur, koma_ram, DEMO_CUR  # noqa: E402
 
-PACKAGE_BUILD = 0x094F6569   # Koma 1.0 (dist-release/koma-1.0.0.grmod.delta), the package the bridge serves
-OLDER_BUILD = 0x747F061F     # a pre-release build that 1.0 replaces
+PACKAGE_BUILD = int(KI.PACKAGE_BUILD, 16)                     # the package the bridge serves
+_RELEASE = KI.PACKAGE_VERSION.removesuffix(".0")
+RELEASE = "Koma " + _RELEASE                                  # as the app names it
+RELEASE_TAG = ("240K" + _RELEASE).encode()                    # as the camera's tag names it
+OLDER_BUILD = 0x747F061F     # a pre-release build that the package replaces
 OTHER_BUILD = 0x5429091F     # a sibling pre-release build, not known to be older
 
 
@@ -68,22 +72,18 @@ def komalog(build: int = PACKAGE_BUILD, stage: int = 3) -> bytes:
     return log if stage == 3 else log.replace(b"STAGE=00000003", b"STAGE=%08X" % stage)
 
 
-def koma_body(build: int = PACKAGE_BUILD, tag: bytes | None = None, **kw) -> MockBody:
-    """Koma running: PARAM.CUR with the KOMA header and KSIO tag (mockcard's 240K1.0, a Koma 1.0 camera, unless `tag`),
+def koma_body(build: int = PACKAGE_BUILD, tag: bytes = RELEASE_TAG, **kw) -> MockBody:
+    """Koma running: PARAM.CUR with the KOMA header and KSIO tag (this computer's release unless `tag`),
     KOMALOG.TXT naming the build."""
-    body = MockBody(tether=True, koma=True, **kw)
+    body = MockBody(tether=True, koma=True, koma_tag=tag.ljust(7, b"\0"), **kw)
     body.card[selftest.KOMALOG] = komalog(build)
-    if tag is not None:
-        cur = bytearray(body.card["/EXT0/PARAM.CUR"])
-        cur[mockcard.KSIO_TAG_OFF:mockcard.KSIO_TAG_OFF + 7] = tag.ljust(7, b"\0")
-        body.card["/EXT0/PARAM.CUR"] = bytes(cur)
     return body
 
 
-def after_koma_install(body: MockBody, build: int = PACKAGE_BUILD, stage: int = 3) -> None:
+def after_koma_install(body: MockBody, build: int = PACKAGE_BUILD, stage: int = 3, tag: bytes = RELEASE_TAG) -> None:
     """What the camera has after the Koma firmware and package went in and it started once: Koma's log and export."""
     body.card[selftest.KOMALOG] = komalog(build, stage)
-    body.card["/EXT0/PARAM.CUR"] = koma_cur(DEMO_CUR.read_bytes())
+    body.card["/EXT0/PARAM.CUR"] = koma_cur(DEMO_CUR.read_bytes(), tag=tag)
     body.ram = koma_ram(body.card["/EXT0/PARAM.CUR"])
     body.ksta = True
 

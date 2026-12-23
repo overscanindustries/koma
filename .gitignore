@@ -20,6 +20,7 @@ qrflect*
 QRFLECT*
 *.bin
 !tools/komaset/bridge/testdata/osd-*.bin
+!tools/komaset/web/ricoh-blocks.bin
 *.DAT
 !tools/komaset/testdata/session-sample/PARAM.DAT
 *.grmod

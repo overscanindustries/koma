@@ -44,25 +44,34 @@ PATHには`qrflect3`、`gr-240.exe`、`qrflect3`を含むzip、または中身�
 カメラ用パッケージの例：
 
 ```
-tools/koma/koma build --firmware <2.40 file> --features koma04 --opt telemetry.cp15=off -o koma04.grmod
-tools/koma/koma inspect koma04.grmod
-tools/koma/koma selfcheck koma04.grmod
-tools/koma/koma smoke koma04.grmod
+tools/koma/koma build --firmware <2.40 file> --features koma11 -o koma11.grmod
+tools/koma/koma inspect koma11.grmod
+tools/koma/koma selfcheck koma11.grmod
+tools/koma/koma smoke koma11.grmod
 ```
 
-カメラ用のビルドには、必ず`--opt telemetry.cp15=off`を付けてください（CP15の読み出しで、起動時にカメラが固まったことがあります）。`koma build`の初期値は`cp15=on`です。`--features`には、機能名、名前付きセット、またはその両方をカンマ区切りで指定します。`--opt FEATURE.OPTION=VALUE`は複数回指定でき、その機能がビルドに含まれている必要があります。`--resident pool|static[:ADDR]`は常駐ブロックの置き場所を上書きします（`koma04`の初期値は`0x3dae00`のstatic）。`--source FILE`を付けると、生成したアセンブリも書き出します。
+カメラ用のビルドで`telemetry.cp15`を有効にしないでください。CP15を読み出すと、起動時にカメラが固まります。`--features`には、機能名、名前付きセット、またはその両方をカンマ区切りで指定します。`--opt FEATURE.OPTION=VALUE`は複数回指定でき、その機能がビルドに含まれている必要があります。`--resident pool|static[:ADDR]`は常駐ブロックの置き場所を上書きします（`koma11`はstatic）。`--source FILE`を付けると、生成したアセンブリも書き出します。
+
+リリースに含めるファイルは、次のコマンドですべて作り直せます。
+
+```
+KOMA_FIRMWARE=<リコー2.40のqrflect3> tools/koma/koma make-release -o dist-release --modules build
+```
+
+続いて、新しいファイルをブラウザー用インストーラーに組み込みます。
+
+```
+python3 tools/komaset/web/bundle_install.py
+```
 
 名前付きセット：
 
 | セット | 内容 |
 |---|---|
-| `koma04` | 現行のセット：メニュー、フォーカス・露出・表示の項目、ルック、SELECT、GRAIN/VIGNETTE、プレビュー、テザー、ライブビュー、ksettings、ピーキング、`waitdiag`（一時的な診断機能）、テザー停止の修正、RAW保存の高速化（`fastraw`）、設定の項目、設定I/O、テレメトリー |
-| `koma04-lite` | `koma04`から`ksettings`、`peaking`、`waitdiag`を除いたもの |
-| `koma03`、`koma03io`、`koma03sio`、`koma03lv` | 以前のセット（ルック、GRAIN/VIGNETTE、プレビュー）と、その設定I/O版、ライブビュー版 |
-| `koma02`、`koma01` | より小さな、以前のセット |
-| `drop1`..`drop3`、`probe` | 初期のドロップと、カラーレジスタの調査用 |
+| `koma11` | Koma 1.1（リリース版） |
+| その他（`koma list`で表示） | 以前のセットとテスト用のセット |
 
-`--features`を指定しない場合、`build`は古い3機能の初期セット（`tone-r3,snap15,recipe-slots`）を使います。`koma04w`（`koma04`にSDHC・SDXC用の`widefs`を加えたもの）は、`analysis/sdhc/bundle/build.py`でビルドします。`widefs`は登録された機能ではないためです（[手動インストール](manual-install.md#komaのインストール)）。
+`--features`を指定しない場合、`build`は古い3機能の初期セット（`tone-r3,snap15,recipe-slots`）を使います。
 
 `smoke`は、パッケージを`GRMOD.BIN`としてローダーイメージを起動し、モデル化したメモリーを純正のメニューからフォーマットし、1枚撮影して現像のあとで止まります。機能ごとに、ローダーがパッケージを呼んだこと、インストールのステータスが1であること、すべてのレコードがRAMにあること、すべてのフックが実行されたこと、機能自身のチェックが通ることを確認します。撮影で到達しないフックはSKIPと表示します。それらはユニットテストで確認します。smokeの合格は`EMU`の証拠にしかなりません。
 

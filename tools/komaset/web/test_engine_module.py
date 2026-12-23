@@ -31,7 +31,7 @@ MAP = HERE.parent / "settings-map.json"
 TD = HERE / "testdata"
 
 LIFTED = ("parseMap", "coverage", "unmappedRanges", "computeChecksum", "csOff", "storedChecksum", "setChecksum",
-          "magicOk", "komaVersion", "ksioTag", "tagDiffers", "tagWarning", "rawBytes", "bytePos", "uintOf", "writeUint",
+          "magicOk", "komaVersion", "ksioTag", "lookLayout", "lookFormat", "tagDiffers", "tagWarning", "rawBytes", "bytePos", "uintOf", "writeUint",
           "hexOf", "renderValue", "setFieldText", "fieldChanged", "changeCount", "mergeInto")
 
 

@@ -34,9 +34,11 @@ register words, scale 16) unless MockBody(osd_palette="fixed") sends scale 0.
 -KSET <off>,<val> / -KGET <off>,<len> (the Koma live-settings verbs)
 work on MockBody.ram, the simulated RAM copy of the 4096-byte settings block: demo-main.cur with a Koma 0.3 recipe store
 written into it (KOMA header, 'RCP6' store with all 20 records valid at their defaults, FX table OFF, MONO active and
-its values in the EDIT RECIPE rows), as a camera running Koma 0.3 would hold it. -KSET answers "200 -KSET off=val"
-inside the window (0x8b5..0x8cf, 0x910..0xa27; all of 0x8d0..0x8ff refused), "451 -KSET range" outside it, "451 -KSET
-value" above 255 and 501 on bad syntax. The ksettings stock whitelist (EV 0x053, ISO 0x059, WB 0x054, WB detail
+its values in the edit rows). -KSET answers "200 -KSET off=val" inside the window (0x8b5..0x8cf, 0x910..0xa27; all of
+0x8d0..0x8ff refused), "451 -KSET range" outside it, "451 -KSET value" above 255 and 501 on bad syntax. With a Koma 1.1
+tag in the KSIO sub-header (MockBody(koma=True); MOCK_TAG_10 for a camera on 1.0) the window ends at 0xa1b, look changes
+need the same idle state as stock ones, and the active look's rows, record, FX byte and ADJ. dial choice follow each
+other as in the firmware (_look_refusal, _look_sync). The ksettings stock whitelist (EV 0x053, ISO 0x059, WB 0x054, WB detail
 0x0a6, metering 0x050, IMG SET 0x030, 0x031..0x036, TE 0x1a9 / 0x1aa) takes only the stock values ("451 -KSET value"
 otherwise) and answers "451 -KSET busy" unless remote control is in state 2 with the stand-in menu closed and no shot
 being written; -KGET answers 150, one data frame, 250 (451 -KGET range outside the block). -KSTA (ksettings v1.3,
@@ -391,8 +393,13 @@ RECIPE_DEFAULTS = (
     (1, 3, 5, 6, 4, 2, 3, 3, 2, 17), (7, 4, 4, 4, 4, 0, 0, 3, 3, 33), (1, 2, 5, 8, 2, 2, 5, 3, 2, 49),
     (1, 2, 6, 6, 1, 3, 6, 2, 2, 65), (1, 7, 4, 2, 3, 6, 4, 3, 2, 81), (0, 4, 4, 4, 4, 0, 0, 2, 3, 0),
     (0, 4, 4, 4, 4, 0, 0, 2, 3, 0), (0, 4, 4, 4, 4, 0, 0, 2, 3, 0))
+VARIANT_LIMITS = ((5, 5, 5), (7, 7, 7), (6, 2, 7))  # choices of p5..p7 per type
 RCP_STORE, RCP_REC, RCP_FX, RCP_ACTIVE, RCP_EDIT = 0x900, 0x910, 0xA00, 0x8C0, 0x8C1
-KSET_RANGES = ((0x8B5, 0x8CF), (0x910, 0xA27))  # written here independently of komabridge (0x8d0..0x8ff refused)
+# Written here independently of komabridge (0x8d0..0x8ff refused): a Koma 1.0 camera's window, and a Koma 1.1 camera's.
+KSET_RANGES = ((0x8B5, 0x8CF), (0x910, 0xA27))
+KSET_RANGES_11 = ((0x8B5, 0x8CF), (0x910, 0xA1B))
+IMGSET, ADJ_ROW, ADJ_MASK = 0x030, 0x8CE, 0xA18
+ADJ_DEFAULT_IDS = (0, 1, 2, 3, 4, 12, 18)
 # The ksettings stock whitelist, independent copy: off -> stock values.
 KSET_STOCK = {0x053: set(range(1, 26, 2)), 0x059: {0, 1, 2, 4, 6, 7, 8}, 0x054: {0, 1, 2, 3, 4, 5, 7},
               0x0A6: set(range(17)), 0x050: {0, 1, 2}, 0x030: set(range(7)), 0x1A9: {1, 2, 3, 4, 6},
@@ -423,13 +430,20 @@ def koma_ram(block: bytes) -> bytearray:
 
 
 KSIO_OFF, KSIO_TAG_OFF, KSIO_STATUS = 0x8D0, 0x8D5, 0x8DC
-MOCK_TAG = b"240K1.0"     # a Koma 1.0 camera's firmware tag (7 bytes)
+MOCK_TAG = b"240K1.1"     # the firmware tag of a camera running the current package (7 bytes)
+MOCK_TAG_10 = b"240K1.0"  # and of one still on Koma 1.0, which stores looks differently (--mock-1.0)
 # An earlier (pre-1.0) build's tag, NUL-padded to 7. The app shows such a camera as "An earlier Koma build" (--mock-earlier).
 EARLIER_MOCK_TAG = b"240K2\0\0"
 
 
 def block_checksum(blk) -> bytes:
     return (sum(int.from_bytes(blk[i:i + 2], "big") for i in range(0, 0xFFC, 2)) & 0xFFFFFFFF).to_bytes(4, "big")
+
+
+def looks_11(tag: bytes) -> bool:
+    """Does the package with this release tag store looks as Koma 1.1 does?"""
+    m = re.fullmatch(rb"(?!240K2\.)\d{3}K(\d+)\.(\d+)\0*", tag)
+    return bool(m) and (int(m.group(1)), int(m.group(2))) >= (1, 1)
 
 
 def koma_cur(block: bytes, layout: int = 2, tag: bytes = MOCK_TAG) -> bytes:
@@ -443,6 +457,10 @@ def koma_cur(block: bytes, layout: int = 2, tag: bytes = MOCK_TAG) -> bytes:
                 and isinstance(f.get("default"), int):
             cur[int(f["offset"], 16)] = f["default"]  # the Koma rows at their defaults, as a fresh install has them
     cur[0x8BB], cur[0x8BC] = layout, 0
+    if looks_11(tag):
+        cur[ADJ_ROW] = 1  # MONO is on the ADJ. dial (1 = ON here)
+    else:
+        cur[ADJ_ROW] = 0  # the same, 0 = ON
     cur[KSIO_OFF:KSIO_OFF + 5] = b"KSIO\x01"
     cur[KSIO_TAG_OFF:KSIO_TAG_OFF + 7] = tag.ljust(7, b"\0")[:7]
     cur[KSIO_STATUS] = 0
@@ -450,18 +468,39 @@ def koma_cur(block: bytes, layout: int = 2, tag: bytes = MOCK_TAG) -> bytes:
     return bytes(cur)
 
 
+def effective_recipe(ram, rid: int) -> bytes:
+    """p0..p8 and the kind of look rid as the camera uses them: its record when every check passes, else its default."""
+    rec = ram[RCP_REC + 12 * (rid - 1):RCP_REC + 12 * rid]
+    variant = rec[9] & 15
+    if (ram[RCP_STORE:RCP_STORE + 5] == b"RCP6\x06" and ram[RCP_STORE + 7] == 20
+            and variant < len(VARIANT_LIMITS) and rec[9] >> 4 < 6 and rec == record_bytes(rec[:10])):
+        limits = (8, 9, 9, 9, 9, *VARIANT_LIMITS[variant], 5)
+        if all(value < limit for value, limit in zip(rec, limits)):
+            return bytes(rec[:10])
+    return bytes(RECIPE_DEFAULTS[rid - 1])
+
+
+def adj_ids(ram) -> set[int]:
+    """The looks on the ADJ. dial (0 = STANDARD): bit id - 1, STANDARD bit 20; a bad check byte reads as the default."""
+    m = ram[ADJ_MASK:ADJ_MASK + 4]
+    if m[0] ^ m[1] ^ m[2] ^ m[3] != 0x5A:
+        return set(ADJ_DEFAULT_IDS)
+    bits = int.from_bytes(m[:3], "little")
+    return {i for i in range(21) if bits >> ((i - 1) % 21) & 1}
+
+
+def imgset_of(params, kind: int) -> int:
+    """The stock IMG SET value a look is built on: 1 NORMAL, 3 B&W, 6 B&W (TE) with toning."""
+    return 1 if kind & 3 else 6 if params[6] else 3
+
+
 def active_tone(ram) -> tuple[int, int]:
-    """(CONTRAST, KEY) steps 0..8 of the active recipe: its record if valid, else its default; (4, 4) with none."""
+    """(CONTRAST, KEY) steps 0..8 of the active look; (4, 4) with none."""
     rid = ram[RCP_ACTIVE]
     if not 1 <= rid <= 20:
         return 4, 4
-    rec = ram[RCP_REC + 12 * (rid - 1):RCP_REC + 12 * rid]
-    x = 0x5A
-    for b in rec[:10]:
-        x ^= b
-    if rec[10] == 0xA5 and rec[11] == x and rec[1] <= 8 and rec[2] <= 8:
-        return rec[1], rec[2]
-    return RECIPE_DEFAULTS[rid - 1][1], RECIPE_DEFAULTS[rid - 1][2]
+    rec = effective_recipe(ram, rid)
+    return rec[1], rec[2]
 
 
 def lvfr_payload(mode, flags, seq, width, height, scale, data) -> bytes:
@@ -666,19 +705,78 @@ class MockBody:
                 return "451 -KSET value"
             if self.kset_busy():
                 return "451 -KSET busy"
-        elif not any(lo <= off <= hi for lo, hi in KSET_RANGES):
+        elif not any(lo <= off <= hi for lo, hi in (KSET_RANGES_11 if self.looks_11 else KSET_RANGES)):
             return "451 -KSET range"
+        elif self.looks_11 and off >= RCP_ACTIVE:
+            refusal = self._look_refusal(off, val)
+            if refusal:
+                return refusal
         self.ram[off] = val
+        if self.looks_11:
+            self._look_sync(off)
         self.kset_log.append((off, val))
         if off in KSET_STOCK and self.kset_busy_after_s:
             self.kset_busy_until = self.clock() + self.kset_busy_after_s
         return f"200 -KSET {off}={val}"
 
+    @property
+    def looks_11(self) -> bool:
+        return self.ram[KSIO_OFF:KSIO_OFF + 4] == b"KSIO" and looks_11(bytes(self.ram[KSIO_TAG_OFF:KSIO_TAG_OFF + 7]))
+
+    def _look_refusal(self, off: int, val: int) -> str | None:
+        """Koma 1.1: look changes need the idle camera, the active look's record and FX byte belong to the firmware, and
+        the rows of the active look take only their own choices."""
+        if self.kset_busy():
+            return "451 -KSET busy"
+        active = self.ram[RCP_ACTIVE]
+        start = RCP_REC + (active - 1) * 12
+        if 1 <= active <= 20 and (start <= off < start + 12 or off == RCP_FX + active - 1):
+            return "451 -KSET value"
+        if RCP_ACTIVE <= off <= ADJ_ROW:
+            limits = (21, 8, 9, 9, 9, 9, 7, 7, 7, 5, 4, 2, 4, 4, 2)
+            if val >= limits[off - RCP_ACTIVE]:
+                return "451 -KSET value"
+        if 0x8C6 <= off <= 0x8C8:
+            variant = self.ram[0x908]
+            if variant >= len(VARIANT_LIMITS) or val >= VARIANT_LIMITS[variant][off - 0x8C6]:
+                return "451 -KSET value"
+        return None
+
+    def _look_sync(self, off: int) -> None:
+        """Koma 1.1 after a write: a new active look loads its rows and its IMG SET base; an edited row goes into the
+        active look's record, FX byte or ADJ. dial choice."""
+        ram, rid = self.ram, self.ram[RCP_ACTIVE]
+        if off == RCP_ACTIVE:
+            ram[ADJ_ROW] = int(rid in adj_ids(ram))
+        elif off == ADJ_ROW:
+            ids = adj_ids(ram) - {rid} | ({rid} if ram[ADJ_ROW] else set())
+            m = sum(1 << ((i - 1) % 21) for i in ids).to_bytes(3, "little")
+            ram[ADJ_MASK:ADJ_MASK + 4] = m + bytes([m[0] ^ m[1] ^ m[2] ^ 0x5A])
+        if not rid:
+            if off == RCP_ACTIVE:
+                ram[0x908] = 0
+            return
+        start, fx = RCP_REC + (rid - 1) * 12, RCP_FX + rid - 1
+        rec = effective_recipe(ram, rid)
+        if off == RCP_ACTIVE:
+            ram[0x908] = rec[9] & 3
+            ram[RCP_EDIT:RCP_EDIT + 9] = rec[:9]
+            packed = ram[fx] if ram[fx] >> 4 == 5 else 0
+            ram[0x8CC], ram[0x8CD] = packed & 3, (packed >> 2) & 3
+            ram[IMGSET] = imgset_of(rec, rec[9])
+        elif RCP_EDIT <= off < RCP_EDIT + 9:
+            rows = bytes(ram[RCP_EDIT:RCP_EDIT + 9])
+            if ram[IMGSET] == imgset_of(rec, rec[9]):
+                ram[IMGSET] = imgset_of(rows, rec[9])
+            ram[start:start + 12] = record_bytes(rows + rec[9:10])
+        elif off in (0x8CC, 0x8CD):
+            ram[fx] = 0x50 | ram[0x8CC] | (ram[0x8CD] << 2)
+
     def kset_busy(self) -> bool:
         """The camera's ks_idle, as the mock can see it: the stand-in menu is open (overlay set, monitor stopped), a shot
         is being written or rec-review runs (monitor stopped), or remote control is not in state 2 (no still-record
         app state under USB)."""
-        return (self.osd_screen != "ready" or bool(self.pending) or self.clock() < self.lv_off_until
+        return (self.osd_screen != "ready" or bool(self.pending or self.growing) or self.clock() < self.lv_off_until
                 or self.remote != 2 or self.clock() < self.kset_busy_until or self.arming())
 
     def kget(self, argument: str) -> tuple[str | None, bytes | None]:
@@ -694,7 +792,8 @@ class MockBody:
         """SIMULATED -KSTA frame (ksettings v1.3 layout). Only the remote / live / tick words follow the mock's model;
         the rest are fixed stand-ins. Nothing here says what a real camera holds."""
         import komabridge as KB  # the bridge owns the layout table (no import cycle at module load)
-        live = self.remote == 2 and not self.pending and self.clock() >= self.lv_off_until and self.osd_screen == "ready"
+        live = (self.remote == 2 and not self.pending and not self.growing
+                and self.clock() >= self.lv_off_until and self.osd_screen == "ready")
         state = 2 if self.remote == 2 and self.dial == 4 and not self.arming() else 9
         v = {n: 0 for n, _, _ in KB.KSTA_WORDS}
         v.update(usb_attached=1, run_state=state, app_state=state, remtin_flag=1 if self.remote else 0,
@@ -702,7 +801,8 @@ class MockBody:
                  batt_type=0, cam_state=state, tick=int(self.clock() * 1000) & 0xFFFFFFFF)
         if self.shot_ksta_t0 is not None:
             age = self.clock() - self.shot_ksta_t0
-            if age < self.shot_delay_s + self.grow_s + 0.1:
+            # drawing the JPEG can outlast the nominal timeline on a busy computer
+            if self.pending or self.growing or age < self.shot_delay_s + self.grow_s + 0.1:
                 v.update(cam_state=6 if age < min(self.ksta_busy_start_s, self.shot_delay_s) else 9)
             else:
                 self.shot_ksta_t0 = None

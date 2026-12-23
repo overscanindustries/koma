@@ -1,7 +1,7 @@
 <script>
-  // Looks: the IMG SET list as a gallery. The 21 looks in the camera's order, each drawn on the last photo (on the
+  // Looks: the camera's IMAGE CONTROL list as a gallery. The 21 looks in the camera's order, each drawn on the last photo (on the
   // bundled sample when that photo is black and white, or when there is none); the one on the camera carries the amber
-  // rule. Choosing a card selects it; the bar at the bottom says what setting it does, holds its ADJ LEVER switch and
+  // rule. Choosing a card selects it; the bar at the bottom says what setting it does, holds its ADJ. DIAL switch and
   // the two actions, Edit look and Set on the camera, and under it the area's pending changes. Setting a look restarts
   // the camera, so it is never one stray click away.
   import {S, B, readFromCamera} from '../../lib/settings.svelte.js';
@@ -11,7 +11,7 @@
   import {busyLine} from '../../lib/photos.svelte.js';
   import {when, elapsed, bytes} from '../../lib/format.js';
   import * as LS from '../../lib/looksStore.js';
-  import {LK, stateOf, hasDraft, canWrite, blockedBy, pick, nameOf, loadSource, lookIaOk, edit, ADJ_ROW, gallerySrc,
+  import {LK, stateOf, hasDraft, canWrite, blockedBy, pick, nameOf, loadSource, adjOk, stdOk, edit, ADJ_ROW, gallerySrc,
     sampleForMono, release, releaseHolder} from '../../lib/looks.svelte.js';
   import {LOOKS, lookById} from '../../lib/looksCatalog.js';
   import {W} from '../../lib/looksWords.js';
@@ -35,15 +35,15 @@
   const selLook = $derived(sel === GHOST ? null : lookById(sel));
   const writable = $derived(canWrite() || A.open);       // while an Apply restarts the camera, it is not 'gone'
   const busy = $derived(A.open);
-  const iaOk = $derived(lookIaOk());
+  const hasAdj = $derived(adjOk());
 
-  // The look's ADJ LEVER flag, as edited here when it has a draft. The cards show the tag, and the bar the switch, only
-  // on a Koma with that setting (lookIaOk): builds before the Look IA have none, and the editor says so at the row.
-  function adj(id) { return iaOk && stateOf(id).adj; }
+  // The look's ADJ. DIAL flag, as edited here when it has a draft. The cards show the tag, and the bar the switch, only on
+  // a Koma with that setting; the editor says so at the row.
+  function adj(id) { return hasAdj && stateOf(id).adj; }
   function choose(id) { LK.sel = id; if (LK.status && LK.status.id !== id) LK.status = null; }
   function setAdj(v) { if (selLook) edit(sel, st => { st.adj = v; }); }
 
-  const groups = [['mono', LOOKS.filter(l => l.group === 'mono')], ['color', LOOKS.filter(l => l.group === 'color')],
+  const groups = [['color', LOOKS.filter(l => l.group === 'color')], ['mono', LOOKS.filter(l => l.group === 'mono')],
     ['custom', LOOKS.filter(l => l.group === 'custom')]];
   const standard = LOOKS.find(l => l.group === 'standard');
 
@@ -69,11 +69,12 @@
     if (sel === onId) return {text: hasDraft(sel) ? W.onCameraEdited : W.onCamera, edit: true, set: false, name};
     return {text: hasDraft(sel) ? W.editedRestarts : W.restarts, edit: true, set: true, name};
   });
-  // "On the ADJ lever." after the sentence when the selected look's flag is on; the switch beside it changes it
+  // "On the ADJ. dial." after the sentence when the selected look's flag is on; the switch beside it changes it
   const onAdj = $derived(!!selLook && adj(sel) && !strip.tone);
-  const showAdj = $derived(!!selLook && iaOk && !busy);
+  const showAdj = $derived(!!selLook && hasAdj && !busy);
   // phone: Edit look alone sits on the text row, link-sized, not a full-width bar
-  const solo = $derived(strip.edit && !!selLook && !strip.set);
+  const canEdit = $derived(strip.edit && !!selLook && (sel !== LS.STD || stdOk()));
+  const solo = $derived(canEdit && !strip.set);
 
   const details = $derived([
     sampleForMono() ? {k: W.whySample, v: W.whySampleText} : null,
@@ -172,7 +173,7 @@
         </div>
       {/if}
       <div class="lk-bar-act">
-        {#if strip.edit && selLook}<a class="btn quiet" href={'#/looks/' + selLook.slug} data-testid="edit-look">{W.editLook}</a>{/if}
+        {#if canEdit}<a class="btn quiet" href={'#/looks/' + selLook.slug} data-testid="edit-look">{W.editLook}</a>{/if}
         {#if strip.set}<button class="btn primary" type="button" onclick={() => pick(sel)} disabled={busy} data-testid="set-look">{W.setOnCamera}</button>{/if}
       </div>
     </div>

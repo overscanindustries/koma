@@ -26,8 +26,6 @@ HTML = (HERE / "koma-setup.html").read_text()
 TD = HERE / "testdata"
 MAP = HERE.parent / "settings-map.json"
 REPO = HERE.parents[2]
-SUMS = REPO / "analysis" / "koma-0.4-candidate" / "SHA256SUMS"
-MODULE = REPO / "analysis" / "koma-0.4-candidate" / "koma04.grmod"
 
 
 def func_body(name):
@@ -66,6 +64,47 @@ def demo():
 
 
 class Parity(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_stock_image_setting_clears_the_look_and_reads_both_back(self):
+        result = node(region("async function xWrite(", "async function xFlush(") + """
+const RCP = {act: 0x8c0}, L = {live: {conn: 1}}, calls = [], b64 = x => x;
+async function bridgeJson(url, opts) {
+  calls.push(opts.body ? JSON.parse(opts.body) : url);
+  return {data: [url.includes('off=48&') ? 3 : 0]};
+}
+xWrite(48, 3).then(() => console.log(JSON.stringify([L.live.conn, calls])));
+""")
+        self.assertEqual(result, [None, [[{"off": 0x8c0, "val": 0}, {"off": 48, "val": 3}],
+                                         "/ram?off=2240&len=1", "/ram?off=48&len=1"]])
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_reserved_kind_bits_invalidate_record(self):
+        result = node("const KSIO_OFF = 0x8d0, KSIO_TAG_OFF = 0x8d5, KSIO_TAG_LEN = 7;\n" + func_body("ksioTag") + func_body("lookLayout") + region("const RCP =", "function lkHelp(") + """
+const b = new Uint8Array(4096);
+b.set(Buffer.from('KSIO'), 0x8d0);
+b.set(Buffer.from('240K1.1'), 0x8d5);
+rcpInitStore(b);
+const e = rcpEff(b, 1);
+rcpSet(b, 1, e.p, e.kind);
+const good = rcpEff(b, 1).stored;
+b[RCP.rec + 9] ^= 4;
+b[RCP.rec + 11] ^= 4;
+console.log(JSON.stringify([good, rcpEff(b, 1).stored]));
+""")
+        self.assertEqual(result, [True, False])
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_shot_warnings(self):
+        result = node(region("function shotWarning(", "async function shootPress(") + """
+console.log(JSON.stringify(['unsettled', 'no_state', 'no_file', 'shot'].map(outcome => shotWarning({outcome}))));
+""")
+        self.assertIn("check its last photo", result[0])
+        self.assertIn("was not pressed", result[1])
+        self.assertIn("check its last photo", result[2])
+        self.assertEqual(result[3], "")
+        self.assertIn("rErr(shotWarning(d))", HTML)
+        self.assertIn("shootError(shotWarning(d))", HTML)
+
     def test_constants(self):
         self.assertIn("CS_OFF_DEFAULT = 0x0ffc", HTML)
         self.assertIn("CS_SIZE = 4", HTML)
@@ -144,7 +183,8 @@ class Parity(unittest.TestCase):
     def test_merge_into_runs_in_node(self):
         """Run the real mergeInto/ksioTag source on two synthetic blocks and compare with komaset's tag rule."""
         m = json.loads(MAP.read_text())
-        js = "\n".join(func_body(n) for n in ("mergeInto", "ksioTag", "tagDiffers", "tagWarning", "setChecksum"))
+        js = "\n".join(func_body(n) for n in ("mergeInto", "ksioTag", "lookLayout", "lookFormat", "tagDiffers", "tagWarning",
+                                             "setChecksum"))
         def blk(tag, seed):
             b = bytearray((i * seed + 13) & 0xFF for i in range(4096))
             b[0:4] = b"MG1H"
@@ -164,10 +204,17 @@ class Parity(unittest.TestCase):
             "console.log(JSON.stringify(r));")
         cases = [(blk(b"Rev024M", 7), blk(b"Rev025A", 11)), (blk(b"Rev024M", 7), blk(b"Rev024M", 11)),
                  (blk(b"Rev024M", 7), blk(None, 11)), (blk(None, 7), blk(None, 11))]
+        for ver, tag in ((4, b"240K1.0"), (6, b"240K1.1")):   # another store version; the same store on Koma 1.1
+            a, b = blk(b"240K1.0", 7), blk(tag, 11)
+            a[0x900:0x908], b[0x900:0x908] = b"RCP6\x06\x01\x02\x14", b"RCP6" + bytes([ver, 1, 2, 20])
+            cases.append((a, b))
         res = subprocess.run(["node", "-e", prog], input=json.dumps([[list(a), list(b)] for a, b in cases]),
                              capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         got = json.loads(res.stdout)
+        for refused in (got.pop(), got.pop()):
+            self.assertFalse(refused[0])
+            self.assertIn("looks in another format", refused[1])
         # a tag mismatch does not refuse: same result as komaset merge, with the same warning text
         self.assertEqual([g[0] for g in got], [True, True, True, True])
         self.assertEqual([g[1] for g in got], ["", "", "", ""])
@@ -187,13 +234,14 @@ class Parity(unittest.TestCase):
     def test_task_text_has_no_jargon(self):
         # File names may appear only in muted hints; never in task headings or body text.
         main = HTML[HTML.index('<section id="v-home"'):HTML.index('<section id="v-advanced"')]
+        main = re.sub(r'<img [^>]*>|<template id=.*?</template>', "", main, flags=re.S)
         main = re.sub(r'<p class="hint"[^>]*>.*?</p>', "", main, flags=re.S)
         for word in ("PARAM.", "checksum", "block", "merge", "envelope", "0x"):
             self.assertNotIn(word, main, word)
 
     def test_no_em_dash_no_cdn(self):
         self.assertNotIn("—", HTML)
-        self.assertNotRegex(HTML, r"https?://(?!localhost)")
+        self.assertNotRegex(HTML, r"https?://(?!localhost|127\.0\.0\.1|www\.ricoh-imaging\.co\.jp/|github\.com/overscanindustries/koma)")
 
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
@@ -221,10 +269,10 @@ class Parity(unittest.TestCase):
         self.assertEqual(table["n"], B.N)
         self.assertEqual(table["defaults"], [list(r["params"]) + [r["type"]] for r in B.RECIPES])
         self.assertEqual(table["limits"], [B.LIMITS[t] for t in range(3)])
-        # Look IA: STANDARD's defaults (look 21), the IMG SET display order (ids) and the default ADJ LEVER mask
-        self.assertEqual(table["std"], list(B.STANDARD["params"]) + [B.STANDARD["type"]])
-        self.assertEqual(table["order"], B.DMAP)
-        self.assertEqual(table["adj"], B.DEFMASK)
+        # Koma 1.0's own: STANDARD's defaults (look 21), the IMG SET order (ids) and the default ADJ LEVER mask
+        self.assertEqual(table["std"], [1, 4, 4, 4, 4, 3, 3, 3, 2, 33])
+        self.assertEqual(table["order"], [21, 1, 5, 4, 3, 2, 6, 7, 8, 9, 10, 11, 12, 13, 17, 16, 14, 15, 18, 19, 20])
+        self.assertEqual(table["adj"], sum(1 << (i - 1) for i in (21, 1, 4, 3, 2, 12, 18)))
         # the camera reloads its rows when the raw mask changes, so any order works; the editor sends offset order (check
         # byte 0xa1b last) and the same check rule as bwrecipes aput: m0 ^ m1 ^ m2 ^ 0x5a
         for tok in ("std: 0xa1c", "adjm: 0xa18", "adjrow: 0x8ce", "^ 0x5a) === b[RCP.adjm + 3]",
@@ -259,43 +307,22 @@ console.log(JSON.stringify([y[0], y[7], hs[y[0]], hs[y[7]], a, b, c]));"""
     # ---------- Set up a card, the card check, the phone app shell
     def test_setup_view_strings(self):
         home = HTML[HTML.index('<section id="v-home"'):HTML.index('<!-- TASK 1: COPY -->')]
-        self.assertIn('<h2>Set up a card</h2>', home)
-        self.assertIn('href="#setup"', home)
-        self.assertNotIn('id="setupTask" class="task off"', home)            # always enabled
-        self.assertIn("'looks', 'setup', 'advanced'", HTML)                   # VIEWS
-        self.assertIn("else if (UI.view === 'setup') renderSetup();", HTML)
-        for tok in ("Choose the module file you downloaded", "Save as GRMOD.BIN", "saveBytes(SU.bytes, 'GRMOD.BIN')",
-                    "crypto.subtle.digest('SHA-256'", "sha256Js(bytes)", "'../../analysis/koma-0.4-candidate/koma04.grmod'",
-                    "'../../analysis/koma-0.4-candidate/SHA256SUMS'", "sumsLine(sums, MODULE_NAME)",
-                    "if (!/^https?:$/.test(location.protocol)) return;  // file://", "<h2>3. Check a card</h2>",
-                    "webkitdirectory", "window.showDirectoryPicker", "vsRun(card)",
-                    "open the Koma app</a>", "That step is a firmware flash",
-                    "Format the card in the camera", "copy GRMOD.BIN to the top level of the card",
-                    "Enter the code from the bridge"):
+        self.assertIn('<h2>Set up a card</h2>', HTML)
+        self.assertIn('href="#tools"', home)
+        self.assertIn('href="#setup"', HTML)
+        self.assertNotIn('id="setupTask" class="task off"', HTML)            # always enabled
+        self.assertIn("'looks', 'setup', 'stock', 'install', 'advanced'", HTML)   # VIEWS
+        self.assertIn("else if (UI.view === 'setup') drawSetupCheck();", HTML)
+        for tok in ("crypto.subtle.digest('SHA-256'", "sha256Js(bytes)", "webkitdirectory", "window.showDirectoryPicker",
+                    "vsRun(card)", "Enter the code from the bridge"):
             self.assertIn(tok, HTML, tok)
         # verify_session wording is carried over verbatim
         vs = (HERE.parent / "verify_session.py").read_text()
-        for line in ("the mode rows can ship", "4-byte DONE marker (remove did nothing, create truncated: consumed)",
+        for line in ("the 1,500 B startup threshold", "4-byte DONE marker (remove did nothing, create truncated: consumed)",
                      "the import did not complete.", "no import was attempted.", "KSIO: magic absent (the block was not written by the settings-io feature)",
-                     "The loader never ran the telemetry init (no GRMOD.BIN,", "OK (import applied)", "BAD (import refused, see PARAM.BAD)"):
+                     "This alone does not say whether Koma loaded.", "OK (import applied)", "BAD (import refused, see PARAM.BAD)"):
             self.assertIn(line, vs)
             self.assertIn(line, HTML)
-
-    def test_module_hash_embedded(self):
-        d = embedded("moduleData")
-        self.assertEqual(d["name"], "koma04.grmod")
-        if not SUMS.exists():
-            self.skipTest("SHA256SUMS not present")
-        sums = {l.split()[1].lstrip("*"): l.split()[0] for l in SUMS.read_text().splitlines() if len(l.split()) == 2}
-        self.assertEqual(d["sha256"], sums["koma04.grmod"], "embedded module hash is stale; rerun testdata/make_demo.py")
-
-    def test_module_file_matches_sums(self):
-        """Repository state, not page code: the page refuses to save a module whose hash differs from SHA256SUMS."""
-        if not (SUMS.exists() and MODULE.exists()):
-            self.skipTest("module or SHA256SUMS not present")
-        sums = {l.split()[1].lstrip("*"): l.split()[0] for l in SUMS.read_text().splitlines() if len(l.split()) == 2}
-        self.assertEqual(hashlib.sha256(MODULE.read_bytes()).hexdigest(), sums["koma04.grmod"],
-                         "analysis/koma-0.4-candidate/koma04.grmod does not match its SHA256SUMS line (rebuilt without updating the sums?)")
 
     def test_manifest(self):
         m = json.loads((HERE / "manifest.webmanifest").read_text())
@@ -316,7 +343,7 @@ console.log(JSON.stringify([y[0], y[7], hs[y[0]], hs[y[7]], a, b, c]));"""
         self.assertIn('rel="apple-touch-icon" href="data:image/png;base64,', HTML)
         # the manifest link and the worker are added only over http(s)
         shell = region("(function appShell() {", "})();")
-        self.assertIn("if (!/^https?:$/.test(location.protocol)) return;", shell)
+        self.assertIn("if (HOSTED || !/^https?:$/.test(location.protocol)) return;", shell)
         self.assertIn("'manifest.webmanifest' + q", shell)
         self.assertIn("navigator.serviceWorker.register('sw.js' + q)", shell)
         self.assertNotIn('rel="manifest"', HTML)
@@ -345,8 +372,6 @@ console.log(JSON.stringify([y[0], y[7], hs[y[0]], hs[y[7]], a, b, c]));"""
 const d = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(d.map(x => sha256Js(Uint8Array.from(Buffer.from(x, 'base64'))))));"""
         cases = [b"", b"abc", b"a" * 55, b"a" * 56, b"a" * 64, bytes(range(256)) * 9]
-        if MODULE.exists():
-            cases.append(MODULE.read_bytes())
         got = node(prog, json.dumps([base64.b64encode(c).decode() for c in cases]))
         self.assertEqual(got, [hashlib.sha256(c).hexdigest() for c in cases])
 
@@ -399,6 +424,11 @@ console.log(JSON.stringify(d.cards.map(c => {
             card(**{"KOMALOG.TXT": log(header=False, pool="--------"), "PARAM.DAT": b"DONE" + bytes(4092)}),
             card(**{"PARAM.DAT": b"DONE!", "PARAM.CUR": block()[:-1]}),
             card(**{"PARAM.CUR": block(tag=b"Rev'24\x01", status=7), "KOMALOG.TXT": log(pool="00001A00")}),
+            card(**{"KOMALOG.TXT": log(end=False)}),
+            card(**{"KOMALOG.TXT": log(end=False) + b"CANRY=8000B134\nEND\n"}),
+            card(**{"KOMALOG.TXT": log(end=False) + b"STAGE=00000003\nEND\n"}),
+            card(**{"KOMALOG.TXT": log(end=False) + b"FRESH=00000000\nEND\n"}),
+            card(**{"KOMALOG.TXT": log(end=False) + b"CANRY=C000B134\nEND\n"}),
             {"files": {}, "tag": None},                                                   # empty card
         ]
         got = node(prog, json.dumps({"map": json.loads(MAP.read_text()), "cards": [
@@ -418,6 +448,7 @@ console.log(JSON.stringify(d.cards.map(c => {
                 self.assertEqual(code, want, "card %d" % i)
                 self.assertEqual(summary, "SUMMARY: " + "; ".join(f"{t} {v}" for t, v in pver))
         self.assertEqual([g[2] for g in got[:3]], [0, 1, 2])   # the three verify_session sample sessions
+        self.assertEqual([g[2] for g in got[-6:-1]], [1, 1, 1, 1, 0])
         # photos: counted, not read
         one = node(prog, json.dumps({"map": None, "cards": [{"files": [], "dcim": {"jpegs": 2}, "tag": None}]}))
         self.assertIn("DCIM: 2 JPEG(s)", one[0][0][-3])

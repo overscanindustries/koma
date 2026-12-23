@@ -63,8 +63,8 @@ FILES = [
     ("tools/komaset/komaset.py", True),
     ("tools/komaset/verify_session.py", True),                       # the bridge's selftest reads KOMALOG with it
     ("tools/komaset/settings-map.json", True),
-    # tools/komaset/web/koma-setup.html (/legacy, the pre-1.0 page that installs the 0.4 candidate) stays out: Koma 1.0's
-    # app replaces it, and an installed bridge answers /legacy with 404 like any other missing file.
+    # tools/komaset/web/koma-setup.html (/legacy, the hosted installer page) stays out: here the app
+    # does its tasks, and an installed bridge answers /legacy with 404 like any other missing file.
     ("tools/komaset/web/sw.js", True),
     ("tools/komaset/web/manifest.webmanifest", True),
     ("tools/komaset/web/testdata/demo-main.cur", True),              # the simulated camera's PARAM.CUR (--mock)
@@ -119,14 +119,14 @@ def install_files(root: Path = ROOT) -> list[Path]:
         if rel.parts[:1] == ("firmware",) or RICOH.match(path.name) or not path.is_file():
             continue
         out.append(root / rel)
-    package = Path(getattr(module, "PACKAGE_DELTA")).resolve()
-    if not package.is_file():
-        raise BuildError(f"koma_build: komainstall.PACKAGE_DELTA is not there: {package}")
-    want = getattr(module, "PACKAGE_DELTA_SHA256", None)
-    got = hashlib.sha256(package.read_bytes()).hexdigest()
-    if want and got != want:
-        raise BuildError(f"koma_build: {package.name} is not komainstall.PACKAGE_DELTA_SHA256 ({got} != {want}); the "
-                         "bridge would refuse to build the package from it")
+    for what in ("PACKAGE_DELTA", "INSTALLER_DELTA"):
+        delta = Path(getattr(module, what)).resolve()
+        if not delta.is_file():
+            raise BuildError(f"koma_build: komainstall.{what} is not there: {delta}")
+        want, got = getattr(module, f"{what}_SHA256"), hashlib.sha256(delta.read_bytes()).hexdigest()
+        if got != want:
+            raise BuildError(f"koma_build: {delta.name} is not komainstall.{what}_SHA256 ({got} != {want}); the bridge "
+                             "would refuse to build from it")
     return out
 
 
