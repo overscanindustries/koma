@@ -104,7 +104,7 @@ One tone curve serves all channels, so per-channel looks such as cross processin
 
 ## The menu
 
-The five-tab menu patches the stock menu: redirects, pointers and patches repoint the tab table, the header drawing and the row tables. A header band drawn by Koma covers the stock tab artwork. Koma reuses the stock list renderer and its glyph set, so labels use only the stock font's characters. Rows are data (id, label, options, byte, default, page group); the linker lays them out into pages, so a feature adds a row without touching menu code. On commit, Koma finds every changed row, applies them, then reloads every cursor from its byte, so a change that moves other rows (choosing a look, RESET) is not overwritten. The alternative layouts (STK+KOMA, GR II) are data overlays copied in at boot. Application structure: [internals 04](internals/04-application-architecture.md).
+Koma 1.1 uses three tabs. It redirects the tab table, header drawing and row tables. A header band drawn by Koma covers the stock tab artwork. Koma reuses the stock list renderer and its glyph set, so labels use only the stock font's characters. Rows are data (id, label, options, byte, default, page group); the linker lays them out into pages, so a feature adds a row without touching menu code. On commit, Koma finds every changed row, applies them, then reloads every cursor from its byte, so a change that moves other rows (choosing a look, RESET) is not overwritten. Application structure: [internals 04](internals/04-application-architecture.md).
 
 ## USB
 

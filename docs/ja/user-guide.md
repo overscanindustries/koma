@@ -24,7 +24,7 @@ Koma 1.0から更新しても、ルックと設定は残ります。ただしSTA
 
 SHOOTING > IMAGE CONTROLを開きます。UPとDOWNで選び、MENU/OKで適用します。一覧は次のとおりです。
 
-STANDARD, POSITIVE, NEGATIVE, BLEACH, RETRO, WARM NEG, SLIDE 50, MONO, SOFT MONO, HARD MONO, HICON B&W, SHINJUKU, FILM 400, FINE 100, DENSE, NOIR, MATTE, SELECT, CUSTOM 1, CUSTOM 2, CUSTOM 3
+STANDARD, POSITIVE, NEGATIVE, WARM NEG, SLIDE 50, RETRO, BLEACH, MONO, SOFT MONO, MATTE, FINE 100, FILM 400, DENSE, HARD MONO, HICON B&W, NOIR, SHINJUKU, SELECT, CUSTOM 1, CUSTOM 2, CUSTOM 3
 
 ### ルックを編集する
 
@@ -120,8 +120,8 @@ MY SETTINGSは、ルックもほかの設定と一緒に登録し、呼び出し
 |---|---|---|
 | SNAP FOCUS DIST. | 1M, 1.5M, 2M, 2.5M（純正）, 5M, ∞ | スナップフォーカスとFULL PRESS SNAPの距離 |
 | FULL PRESS SNAP | OFF, ON | AFのとき、一気に全押しするとピント合わせをせずにスナップ距離で撮影。半押しすればAFが働く |
-| AUTO-ISO MAX | STOCK, 200, 400, 800, 1600 | フラッシュがオフのときのオートISOの上限 |
-| MIN. SHUTTER | STOCK, 1/250〜1/2 | フラッシュがオフのとき、シャッターがこれより遅くなる前にISO感度を上げる。AUTO-ISO MAXに達すると、さらに遅くなることがある |
+| AUTO-ISO MAX | DEFAULT, 200, 400, 800, 1600 | フラッシュがオフのときのオートISOの上限 |
+| MIN. SHUTTER | DEFAULT, 1/250〜1/2 | フラッシュがオフのとき、シャッターがこれより遅くなる前にISO感度を上げる。AUTO-ISO MAXに達すると、さらに遅くなることがある |
 | LONG EXP. LIMIT | 180S（純正）, 240S | 最長の露光時間 |
 | HIGHLIGHT ALERT | OFF, ON | ライブビュー、ヒストグラム表示、再生時に、白とびした部分が点滅 |
 | FOCUS PEAKING | OFF, RED, YELLOW | ライブビューで輪郭を色付け |

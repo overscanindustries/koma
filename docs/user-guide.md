@@ -24,7 +24,7 @@ Updating from Koma 1.0 keeps your looks and settings, except that STANDARD is no
 
 Open SHOOTING > IMAGE CONTROL. Browse with UP and DOWN and press MENU/OK to apply. The list holds:
 
-STANDARD, POSITIVE, NEGATIVE, BLEACH, RETRO, WARM NEG, SLIDE 50, MONO, SOFT MONO, HARD MONO, HICON B&W, SHINJUKU, FILM 400, FINE 100, DENSE, NOIR, MATTE, SELECT, CUSTOM 1, CUSTOM 2, CUSTOM 3.
+STANDARD, POSITIVE, NEGATIVE, WARM NEG, SLIDE 50, RETRO, BLEACH, MONO, SOFT MONO, MATTE, FINE 100, FILM 400, DENSE, HARD MONO, HICON B&W, NOIR, SHINJUKU, SELECT, CUSTOM 1, CUSTOM 2, CUSTOM 3.
 
 ### Edit a look
 
@@ -120,8 +120,8 @@ The LCD shows a look's saturation, tint, filter and toning, but not its curve, w
 |---|---|---|
 | SNAP FOCUS DIST. | 1M, 1.5M, 2M, 2.5M (Ricoh's), 5M, ∞ | The distance used by snap focus and FULL PRESS SNAP |
 | FULL PRESS SNAP | OFF, ON | With AF, a quick full press shoots at the snap distance without focusing. A half press still autofocuses |
-| AUTO-ISO MAX | STOCK, 200, 400, 800, 1600 | Highest Auto ISO, with flash off |
-| MIN. SHUTTER | STOCK, 1/250 to 1/2 | Auto ISO rises before the shutter gets slower than this, with flash off. At AUTO-ISO MAX the shutter can still slow further |
+| AUTO-ISO MAX | DEFAULT, 200, 400, 800, 1600 | Highest Auto ISO, with flash off |
+| MIN. SHUTTER | DEFAULT, 1/250 to 1/2 | Auto ISO rises before the shutter gets slower than this, with flash off. At AUTO-ISO MAX the shutter can still slow further |
 | LONG EXP. LIMIT | 180S (Ricoh's), 240S | Longest exposure |
 | HIGHLIGHT ALERT | OFF, ON | Clipped areas blink in live view, the histogram display and playback |
 | FOCUS PEAKING | OFF, RED, YELLOW | Marks edges in live view |

@@ -251,3 +251,16 @@ def test_integrated_menu_groups_on_release_packages():
             assert spec[0] == ("stock", 5)
             assert not editor_pos
             assert any(old == 5 and new == 1 for _, old, new in mapping)
+
+
+def test_user_guides_follow_picker_order_and_auto_iso_defaults():
+    from pathlib import Path
+    from koma.features import autoiso
+
+    docs = Path(__file__).resolve().parents[3] / "docs"
+    order = ", ".join(["STANDARD"] + [B.RECIPES[i - 1]["name"] for i in P.ORDER[1:]])
+    for guide in (docs / "user-guide.md", docs / "ja/user-guide.md"):
+        text = guide.read_text(encoding="utf-8")
+        assert order in text
+        assert f"| AUTO-ISO MAX | {autoiso.ISO_OPTIONS[0]}," in text
+        assert f"| MIN. SHUTTER | {autoiso.SS_OPTIONS[0]}," in text
