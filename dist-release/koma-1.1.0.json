@@ -4,16 +4,16 @@
   "stock_sha256": "de00e03d563fd1bdd0a2a925761b1a029993425049841119e3e83eef990c783b",
   "package": {
     "name": "koma-1.1.0.grmod",
-    "bytes": 64172,
-    "sum": "0x45d39041",
-    "sha256": "575bbe88a5b3952cbf501b3cf0d1cad949c74579f63010b52d1f47db220e8b2c",
+    "bytes": 64372,
+    "sum": "0x6fc8cf1c",
+    "sha256": "6fad072e05e7596f45d32a9920c8126fafad5bcb68761f0e9afd37b21999c528",
     "delta": {
       "file": "koma-1.1.0.grmod.delta",
-      "bytes": 55270,
-      "sha256": "d3d52b225d3dcd95d8f11aef690c5d9a30fc8764cc2b49504936726f0bf42806"
+      "bytes": 55470,
+      "sha256": "177937617b3e578122abc98f0e9f39e8ea3795681f39090313c05052f0497d8c"
     },
-    "version_string": "KOMA V1.1.0 0C5AC9B1 G1",
-    "build_id": "0C5AC9B1",
+    "version_string": "KOMA V1.1.0 904B470D G1",
+    "build_id": "904B470D",
     "menu_version": "2.40K1.1",
     "photo_tag": "240K1.1",
     "min_firmware_gen": 1
@@ -21,12 +21,12 @@
   "install": {
     "name": "koma-1.1.0-install.grmod",
     "bytes": 6992,
-    "sum": "0xe417dab6",
-    "sha256": "970bcbc3e9246949e6f688f77a7975633e853152a272e41a26ece8e17446eac5",
+    "sum": "0x3d557372",
+    "sha256": "bae1b7ebd7d584dd0cc8418e1cd75af5691e469a9e06f6c70ddfe6c084cf0116",
     "delta": {
       "file": "koma-1.1.0-install.grmod.delta",
       "bytes": 6854,
-      "sha256": "eb74df2131959d0f3903b4ef0949dfb1897808db88e64d1d917f0a1e2dfffe30"
+      "sha256": "ba2f5c2ab385256aee8a3738d02c616bb941b621ee0851cb592e2f3b9ed49f19"
     },
     "report": {
       "koma": "once",
@@ -48,12 +48,12 @@
   "remove": {
     "name": "koma-1.1.0-remove.grmod",
     "bytes": 6704,
-    "sum": "0xb333b87e",
-    "sha256": "06d9f25699abbed1404c86c5a89147821c17ead96ae05720e65592f4362475c3",
+    "sum": "0x97d80f09",
+    "sha256": "fbf2e69c200d999407f25be5bdf1de1ec8177468c2c7527cba643a636927c0d7",
     "delta": {
       "file": "koma-1.1.0-remove.grmod.delta",
       "bytes": 6566,
-      "sha256": "0e82d275263bbb5bf95c77cb99fe241cd5c08c71dd60410a9ffc2908af47d5de"
+      "sha256": "7422080c4421511e2699ebdb757998d95bf5250875586c507820d34842c58e56"
     },
     "report": {
       "koma": "remove",
