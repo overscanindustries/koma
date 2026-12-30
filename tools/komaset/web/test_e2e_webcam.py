@@ -287,14 +287,22 @@ class WebcamE2E(unittest.TestCase):
         self.assertTrue(pg.evaluate("""() => { const p = document.querySelectorAll('[data-step=python] p')[1];
             return !!(p.compareDocumentPosition(document.querySelector('[data-testid=copy-python]'))
                       & Node.DOCUMENT_POSITION_FOLLOWING); }"""))
-        # the two heads name places, as a manual does (art direction polish); while the webcam is off, what is missing
-        # comes before the switch: it is the next thing to do
-        self.assertEqual(pg.eval_on_selector_all("[data-testid=webcam] h2", "hs => hs.map(h => h.textContent)"),
-                         ["On this computer", "In the call app"])
+        # While a dependency is missing the switch cannot work. Setup comes first.
+        headings = "[data-testid=webcam] h2"
+        labels = "hs => hs.map(h => h.textContent)"
+        self.assertEqual(pg.eval_on_selector_all(headings, labels), ["On this computer"])
+        self.assertEqual(pg.locator("[data-testid=webcam-call]").count(), 0)
         self.assertTrue(pg.evaluate("() => !!(document.querySelector('[data-testid=webcam-setup]')"
                                     ".compareDocumentPosition(document.querySelector('.wc-switch')) & Node.DOCUMENT_POSITION_FOLLOWING)"))
         pg.click("[data-testid=copy-python]")
         self.text(pg, "Copied.")
+
+        # After installation, returning to the app replaces setup with the call instructions.
+        br.webcam.probe = W.MockProbe()
+        pg.evaluate("() => window.dispatchEvent(new Event('focus'))")
+        self.wait(pg, "() => !!document.querySelector('[data-testid=webcam-call]')", 10, "call instructions")
+        self.assertEqual(pg.eval_on_selector_all(headings, labels), ["In the call app"])
+        self.assertEqual(pg.locator("[data-testid=webcam-setup]").count(), 0)
 
     def test_virtual_camera_error_is_its_step_and_no_amber(self):
         br = self.bridge(vcam=W.MockVirtualCamModule(fail="RuntimeError: virtual camera output could not be started"))
