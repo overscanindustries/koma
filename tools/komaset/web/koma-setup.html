@@ -3136,8 +3136,10 @@ function looksWrites() {
       for (let i = 0; i < 12; i++) push(rcpAddr(n) + i);
       push(RCP.fx + n - 1);
     }
-    if (id) rcpAdjSet(prev, id, rcpAdj(b, id));
-    if (rcpAdjMask(prev) !== rcpAdjMask(b)) for (let i = 0; i < 4; i++) push(RCP.adjm + i, prev[RCP.adjm + i]);
+    // Only an explicit write to the active ADJ. row normalizes a damaged mask in RAM.
+    // For inactive changes compare raw bytes, including the untouched default bits and the check byte last.
+    if (id && out.some(w => w.off === RCP.adjrow)) rcpAdjSet(prev, id, b[RCP.adjrow] === 1);
+    for (let i = 0; i < 4; i++) push(RCP.adjm + i, prev[RCP.adjm + i]);
     return out;
   }
   for (let o = 0x8b5; o <= 0x8cf; o++) if (o !== RCP.act) push(o);  // 0x8d0..0x8ff: refused by the camera
@@ -3170,7 +3172,10 @@ async function looksFlush() {
       const raw = b64(d.data);
       if (raw.length !== RCP.hi - RCP.lo) throw Error('Short settings read');
       L.live.cam.set(raw, RCP.lo);
-      const mismatch = ws.some(w => L.live.cam[w.off] !== w.val);
+      const dial = ws.some(w => w.off === RCP.adjrow || (w.off >= RCP.adjm && w.off < RCP.adjm + 4));
+      const mismatch = ws.some(w => L.live.cam[w.off] !== w.val) || (dial &&
+        (sent.subarray(RCP.adjm, RCP.adjm + 4).some((v, i) => v !== L.live.cam[RCP.adjm + i])
+          || rcpAdjMask(sent) !== rcpAdjMask(L.live.cam)));
       // Do not clobber a second slider change made while a batch was in flight.
       const newer = draft.some((v, i) => v !== sent[i]);
       if (!newer) draft.set(L.live.cam);
@@ -4001,30 +4006,91 @@ const guide = (() => {
     const copy=await readFile(dir,name,bytes.length);
     check(await sha256Hex(bytes)===await sha256Hex(copy),'Copy failed. Keep this card out of the camera.');
   }
-  // Written by a Koma that started while the card was in the camera.
-  const KOMA_LOGS=/^(KOMA(LOG|DIAG|TRC|TIME|BATT)\.TXT|PARAM\.(CUR|OK|BAD|SAV))$/;
-  async function inspectRoot(dir,empty,withUpdate=false) {
-    const names=new Set(), again=state.retry && !empty;
-    for await (const entry of dir.values()) {
-      const n=entry.name.toUpperCase();
-      if(n.startsWith('.')) continue;
-      check(!names.has(n),'Duplicate files found. Set this card aside.');
-      names.add(n);
-      if(n==='QRFLECT3' && (withUpdate || again) && entry.kind==='file') {
-        check(await sha256Hex(await readFile(dir,entry.name,2202472))===installData.firmware.sha256,'This update is different. Move it off the card and use the Koma update from Setup.');
-      } else if(n==='DCIM' && entry.kind==='directory') {
-        if(empty) for await(const item of entry.values()) {
-          if(item.kind==='file') throw Error('Keep this card for shooting. Use a separate empty card.');
-          for await(const child of item.values()) throw Error('This card contains photos or other files. Use an empty card.');
+async function serviceCard(dir, hash, shooting = false) {
+  const refuse = message => { throw Object.assign(new Error(message), {stage: 'card', why: 'unsafe', detail: message}); };
+  const changed = 'The setup card changed. Keep it out of the camera and inspect it again.';
+  const read = async (root, name) => {
+    const file = await (await root.getFileHandle(name)).getFile();
+    if (file.size > (name === 'QRFLECT3' ? 2202472 : 65556)) refuse('Unexpected file size for ' + name + '. Set this card aside.');
+    return new Uint8Array(await file.arrayBuffer());
+  };
+  const scan = async () => {
+    const files = new Map(), folders = [], names = new Set();
+    for await (const [name, entry] of dir.entries()) {
+      if (name.startsWith('.')) continue;
+      if (names.has(name.toUpperCase())) refuse('Duplicate file names. Use a clean setup card.');
+      names.add(name.toUpperCase());
+      if (name.toUpperCase() === 'DCIM' && entry.kind === 'directory') {
+        folders.push(name);
+        if (shooting) continue;
+        for await (const [sub, child] of entry.entries()) {
+          if (child.kind !== 'directory' || !/^\d{3}RICOH$/i.test(sub)) refuse('Use an empty setup card without photos.');
+          for await (const _ of child.entries()) refuse('Use an empty setup card without photos.');
+          folders.push(name + '/' + sub);
         }
-      } else if(again && entry.kind==='file' && KOMA_LOGS.test(n)) {
-      } else if(empty || entry.kind!=='file' || !['GRMOD.BIN','KOMAID.TXT','IROMINST.TXT','KOMABAK.BIN',restoring()?'KOMARM.TXT':'KOMAPKG.BIN'].includes(n)) {
-        throw Error(empty?'Choose a separate empty card with just the DCIM folder.':'Unexpected files on this card. Keep it out of the camera and check the report.');
+      } else {
+        if (entry.kind !== 'file' || !/^(QRFLECT3|GRMOD\.BIN|KOMA(PKG|BAK)\.BIN|IROMINST\.TXT|KOMA(ID|RM|LOG|DIAG|TRC|TIME|BATT)\.TXT|PARAM\.(CUR|OK|BAD|SAV))$/.test(name))
+          refuse('Unexpected file or folder ' + name + '. Use a clean setup card.');
+        const bytes = await read(dir, name);
+        files.set(name, {bytes, sha: await hash(bytes)});
       }
     }
-    if(withUpdate) check(names.has('QRFLECT3'),'Choose the card with the Koma update on it.');
-    check(names.has('DCIM'),'Choose the SD card itself, one level above DCIM.');
-    return names;
+    if (!folders.length) refuse('Choose the SD card itself, one level above DCIM.');
+    return {files, folders: JSON.stringify(folders.sort())};
+  };
+  const {files, folders} = await scan();
+  const verify = async () => {
+    const now = await scan();
+    if (now.folders !== folders || now.files.size !== files.size) refuse(changed);
+    for (const [name, f] of files) if (now.files.get(name)?.sha !== f.sha) refuse(changed);
+  };
+  const remove = async name => {
+    if (!files.has(name)) return;
+    await verify();
+    if (await hash(await read(dir, name)) !== files.get(name).sha) refuse(changed);
+    await dir.removeEntry(name);
+    files.delete(name);
+  };
+  const add = async (name, bytes) => {
+    await verify();
+    if (files.has(name)) refuse(changed);
+    try {
+      await dir.getFileHandle(name);
+      refuse(changed);
+    } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    const writer = await (await dir.getFileHandle(name, {create: true})).createWritable();
+    try { await writer.write(bytes); await writer.close(); }
+    catch (e) { await writer.abort().catch(() => {}); throw e; }
+    const sha = await hash(bytes);
+    if (await hash(await read(dir, name)) !== sha) refuse(changed);
+    files.set(name, {bytes, sha});
+  };
+  return {files, verify, remove, add, refuse};
+}
+
+  function identity(remove) {
+    return [remove?'remove':'install',installData.package.sha256,installData[remove?'remove':'install'].sha256].join('/');
+  }
+  function rememberJob(remove) {
+    const token=crypto.randomUUID();
+    state={...state,token,identity:identity(remove)};
+    history.replaceState({guide:state},'');
+    return token;
+  }
+  const sameJob=(card,remove)=>state.token && state.identity===identity(remove) &&
+    new TextDecoder().decode(card.files.get('KOMAID.TXT')?.bytes)===state.token;
+  async function emptyCard(dir) {
+    const card=await serviceCard(dir,sha256Hex);
+    check(!card.files.size,'Choose a separate empty card with just the DCIM folder.');
+    return card;
+  }
+  function checkOperation(card,remove) {
+    const files=card.files;
+    check(!files.has(remove?'KOMAPKG.BIN':'KOMARM.TXT') && (!files.has('KOMARM.TXT') || !files.get('KOMARM.TXT').bytes.length),
+      'The files do not match this operation. Set the card aside.');
+    if(files.has('QRFLECT3')) check(!remove && files.get('QRFLECT3').sha===installData.firmware.sha256,'Move QRFLECT3 off the card first.');
+    if(files.has('GRMOD.BIN')) check(files.get('GRMOD.BIN').sha===installData[remove?'remove':'install'].sha256,
+      'Unrecognized GRMOD.BIN. Keep this card unchanged and use another one.');
   }
   function task(label,id,work) {
     button(label,async e=>{
@@ -4057,7 +4123,7 @@ const guide = (() => {
     else task('Choose the setup card','prepareService',async active=>{
       const dir=await window.showDirectoryPicker(cardOptions);
       if(!active()) return;
-      await inspectRoot(dir,true).catch(async err=>{
+      const card=await emptyCard(dir).catch(async err=>{
         if(!flash) for await(const entry of dir.values())
           if(/^(KOMAID\.TXT|IROMINST\.TXT|KOMABAK\.BIN|KOMAPKG\.BIN|KOMARM\.TXT)$/i.test(entry.name)) throw retryError('This card has files from an earlier setup. Setup can save them and use the card again.','used');
         throw err;
@@ -4065,15 +4131,16 @@ const guide = (() => {
       if(update) check(await sha256Hex(update)===installData.firmware.sha256,'Choose the Ricoh download again.');
       const tool=await payload(remove?'remove':'install');
       const koma=remove?new Uint8Array():await payload('package');
-      const token=crypto.randomUUID();
       if(!active()) return;
+      const token=rememberJob(remove);
       status.textContent='Preparing the card. Keep it connected.';
-      await writeNew(dir,'KOMAID.TXT',new TextEncoder().encode(token));
-      await writeNew(dir,remove?'KOMARM.TXT':'KOMAPKG.BIN',koma);
+      await card.add('KOMAID.TXT',new TextEncoder().encode(token));
+      await card.add(remove?'KOMARM.TXT':'KOMAPKG.BIN',koma);
       if(!active()) return;
-      if(update) await writeNew(dir,'QRFLECT3',update);
+      if(update) await card.add('QRFLECT3',update);
       if(!active()) return;
-      await writeNew(dir,'GRMOD.BIN',tool);
+      await card.add('GRMOD.BIN',tool);
+      await card.verify();
       if(active()) go(flash?'camera':'runService',{token,retry:false});
     });
     if(remove) link('Restore Ricoh and leave any internal copy in place',()=>go('source',{kept:true}),'keepInternal');
@@ -4127,37 +4194,38 @@ const guide = (() => {
     if(!remove) fallback();
   }
   async function scanCard(dir) {
-    const names=new Map(), files={};
-    let dcim=false;
-    for await(const entry of dir.values()) {
-      const n=entry.name.toUpperCase();
-      if(n.startsWith('.')) continue;
-      if(n==='DCIM' && entry.kind==='directory') { dcim=true; continue; }
-      check(entry.kind==='file' && !names.has(n) && (KOMA_LOGS.test(n) || ['QRFLECT3','GRMOD.BIN','KOMAID.TXT','IROMINST.TXT','KOMABAK.BIN','KOMAPKG.BIN','KOMARM.TXT','KOMALS.TXT'].includes(n)),
-        'This card has other files on it. Use another card.');
-      names.set(n,entry.name);
-    }
-    check(dcim,'Choose the SD card itself, one level above DCIM.');
-    if(names.has('QRFLECT3')) check(!restoring() && await sha256Hex(await readFile(dir,names.get('QRFLECT3'),2202472))===installData.firmware.sha256,'Move QRFLECT3 off the card first.');
-    for(const n of ['IROMINST.TXT','KOMABAK.BIN','KOMARM.TXT','KOMALS.TXT']) if(names.has(n)) {
-      const bytes=await readFile(dir,names.get(n));
-      if(bytes.length || n==='KOMABAK.BIN') files[n]=bytes;
-    }
+    const card=await serviceCard(dir,sha256Hex), files={};
+    const remove=restoring(), names=card.files;
+    checkOperation(card,remove);
+    const matches=sameJob(card,remove);
+    for(const n of ['IROMINST.TXT','KOMABAK.BIN']) if(names.has(n)) files[n]=names.get(n).bytes;
     const result=files['IROMINST.TXT'] && cardResult(files['IROMINST.TXT']);
-    const backup=files['KOMABAK.BIN'], good=!!backup && isPrevious(await sha256Hex(backup));
-    const keep=good && !restoring() && result!=='backup_fail';
+    const backup=files['KOMABAK.BIN'], good=!!backup && isPrevious(names.get('KOMABAK.BIN').sha);
+    const keep=good && !remove && result!=='backup_fail';
+    if(!matches) check(Object.keys(files).length,'This is not the card prepared in this session. Keep it unchanged and use another card.');
+    if(matches && names.has('KOMAPKG.BIN') && names.get('KOMAPKG.BIN').sha!==installData.package.sha256) {
+      const partial=names.get('KOMAPKG.BIN').bytes, expected=await payload('package');
+      check(!names.has('GRMOD.BIN') && partial.length<expected.length && partial.every((x,i)=>x===expected[i]),
+        'Unrecognized package. Keep this card unchanged and use another one.');
+    }
+    if(matches && files['IROMINST.TXT']) {
+      const report=new TextDecoder().decode(files['IROMINST.TXT']);
+      check(!report || ('koma='+(remove?'remove':'once')+'\n').startsWith(report) ||
+        report.startsWith('koma='+(remove?'remove':'once')+'\n'), 'The report is for another operation. Keep this card unchanged.');
+      check(!(['installed','recovered','same','removed','absent'].includes(result) && /\nend=1\s*$/.test(report)),
+        'The card has a completed report. Go back and check the result. Keep this card unchanged.');
+    }
     if(keep) savedBackup=backup;
-    return {dir,files,result,keep,
-      // The installer takes itself off the card before it changes the camera, so while it is there no backup is needed.
-      needBackup:!!backup && !good && !restoring() && !names.has('GRMOD.BIN')};
+    return {dir,card,files,result,keep,foreign:!matches,
+      needBackup:!!backup && !good && !remove && !names.has('GRMOD.BIN')};
   }
   function retrySave() {
     const job=retryJob;
     if(!job?.files) return retry();
     page(2,'Save the card’s files',['SD card','↓',...Object.keys(job.files).map(n=>'*'+n)],'Choose a folder on your computer.');
-    note(job.keep?'KOMABAK.BIN is a complete copy of the Koma you had. It also stays on the card.':
+    note(job.foreign?'This card belongs to another session. It will stay unchanged. Save its files, then choose a separate empty card.':job.keep?'KOMABAK.BIN is a complete copy of the Koma you had. It also stays on the card.':
       job.files['KOMABAK.BIN']?'KOMABAK.BIN goes to your computer and comes off the card.':'Keep these files with your backups.');
-    saveFolder(job,'retrySaved',()=>{job.saved=true; go('retryWrite');});
+    saveFolder(job,'retrySaved',()=>{job.saved=true; if(job.foreign) retryJob={fresh:true}; go('retryWrite');});
   }
   function retryWrite() {
     const job=retryJob, remove=restoring();
@@ -4180,43 +4248,46 @@ const guide = (() => {
     }
     if(!blocked) task(job.fresh?'Choose the empty card':'Prepare this card','retryPrepare',async active=>{
       const dir=job.fresh?await window.showDirectoryPicker(cardOptions):job.dir;
-      if(job.fresh) await inspectRoot(dir,true);
-      else {
-        const now=await scanCard(dir);
-        for(const [n,bytes] of Object.entries(now.files))
-          check(job.files[n] && await sha256Hex(bytes)===await sha256Hex(job.files[n]),'The card has changed. Go back and choose it again.');
-      }
+      const card=job.fresh?await emptyCard(dir):job.card;
+      if(!job.fresh) check(sameJob(card,remove),'This card is for another operation. Keep it unchanged.');
       const tool=await payload(remove?'remove':'install');
       const koma=remove?new Uint8Array():await payload('package');
-      const token=crypto.randomUUID();
       if(!active()) return;
+      await card.verify();
       status.textContent='Preparing the card. Keep it connected.';
-      const drop=name=>dir.removeEntry(name).catch(e=>{ if(e.name!=='NotFoundError') throw e; });
-      for(const name of ['GRMOD.BIN','IROMINST.TXT','KOMARM.TXT','KOMALS.TXT','KOMAID.TXT']) await drop(name);
-      if(!job.keep) await drop('KOMABAK.BIN');
-      if(usable) await writeNew(dir,'KOMABAK.BIN',savedBackup);
-      if(remove) { await drop('KOMAPKG.BIN'); await writeNew(dir,'KOMARM.TXT',koma); }
-      else if(await readFile(dir,'KOMAPKG.BIN').then(sha256Hex,()=>'')!==installData.package.sha256) {
-        await drop('KOMAPKG.BIN');
-        await writeNew(dir,'KOMAPKG.BIN',koma);
+      const token=job.fresh?rememberJob(remove):state.token;
+      if(job.fresh) await card.add('KOMAID.TXT',new TextEncoder().encode(token));
+      await card.remove('GRMOD.BIN');
+      await card.remove('IROMINST.TXT');
+      if(!job.keep) await card.remove('KOMABAK.BIN');
+      if(usable) await card.add('KOMABAK.BIN',savedBackup);
+      if(remove) {
+        if(!card.files.has('KOMARM.TXT')) await card.add('KOMARM.TXT',koma);
+      } else if(card.files.get('KOMAPKG.BIN')?.sha!==installData.package.sha256) {
+        await card.remove('KOMAPKG.BIN');
+        await card.add('KOMAPKG.BIN',koma);
       }
-      await writeNew(dir,'KOMAID.TXT',new TextEncoder().encode(token));
-      await writeNew(dir,'GRMOD.BIN',tool);   // last: a card without it does nothing
+      if(!active()) return;
+      await card.add('GRMOD.BIN',tool);
+      await card.verify();
       retryJob=null;
       if(active()) go('runService',{token,retry:true,result:null});
     });
     if(blocked) fallback();
   }
   async function checkReceipt(dir,remove,token) {
-    const names=await inspectRoot(dir,false,combined());
+    const card=await serviceCard(dir,sha256Hex), names=card.files;
+    checkOperation(card,remove);
+    if(combined()) check(names.has('QRFLECT3'),'Choose the card with the Koma update on it.');
     const decode=b=>new TextDecoder().decode(b);
-    check(token && decode(await readFile(dir,'KOMAID.TXT',64))===token,'Choose the card prepared in this session.');
+    check(token && token===state.token && sameJob(card,remove),'Choose the card prepared in this session.');
     const fail='Couldn’t confirm the change. Keep this card out of the camera. Save its files and use your original card. Don’t repeat the update.';
-    if(remove) check(!(await readFile(dir,'KOMARM.TXT',1)).length,fail);
-    else check(await sha256Hex(await readFile(dir,'KOMAPKG.BIN'))===installData.package.sha256,fail);
+    if(remove) check(names.has('KOMARM.TXT'),fail);
+    else check(names.get('KOMAPKG.BIN')?.sha===installData.package.sha256,fail);
     const unfinished=remove?'The removal didn’t finish. Keep this card out of the camera.':'The installation didn’t finish. Keep this card out of the camera.';
     if(!names.has('IROMINST.TXT')) throw retryError(names.has('GRMOD.BIN')?'The camera hasn’t run this card yet. Put it back in and turn the camera on for a minute. If you already did, repeat the setup.':unfinished,'cut');
-    const report=await readFile(dir,'IROMINST.TXT',1024);
+    const report=names.get('IROMINST.TXT').bytes;
+    check(report.length<=1024,fail);
     if(!/(^|\n)end=1\s*$/.test(decode(report))) throw retryError(unfinished,'cut');
     const lines=decode(report).trimEnd().split(/\r?\n/), f=Object.create(null), listing=[];
     for(const line of lines) {
@@ -4248,10 +4319,11 @@ const guide = (() => {
     const kept=!remove && !needBackup && state.retry && names.has('KOMABAK.BIN');
     check((needBackup || kept)===names.has('KOMABAK.BIN'),fail);
     if(needBackup || kept) {
-      const backup=await readFile(dir,'KOMABAK.BIN'), digest=await sha256Hex(backup);
+      const {bytes:backup,sha:digest}=names.get('KOMABAK.BIN');
       check(remove?[pkg,...installData.previous].some(p=>digest===p.sha256):kept?isPrevious(digest):digest===prior.sha256,fail);
       files['KOMABAK.BIN']=backup;
     }
+    await card.verify();
     return {files,dir,token};
   }
   function receipt() {
