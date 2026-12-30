@@ -532,6 +532,11 @@ class OnboardE2E(unittest.TestCase):
         pg.click("[data-testid=setup-choose]")
         self.wait(pg, "() => /backup is missing/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')")
         self.assertIn("KOMAPKG.BIN", self.card(pg))
+        for bad in flasher_fixture.impossible_recoveries(package, KI._release["previous"][-1]):
+            self.put_on_card(pg, "IROMINST.TXT", bad)
+            pg.click("[data-testid=setup-choose]")
+            self.wait(pg, "() => /did not copy Koma/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 3)
+            self.assertIn("KOMAPKG.BIN", self.card(pg))
         self.put_on_card(pg, "IROMINST.TXT", record("recovered"))
         pg.click("[data-testid=setup-choose]")
         self.wait(pg, "() => /Koma is in the camera/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 20)
@@ -754,6 +759,34 @@ class OnboardE2E(unittest.TestCase):
         br.body.plug()
         self.step(pg, "done", 30)
         self.assertEqual(self.lead(pg), "Koma is running on the camera.")
+
+    @unittest.skipUnless(STOCK_OK, NO_STOCK)
+    def test_manual_install_needs_a_clean_setup_card(self):
+        import tempfile
+        br = self.bridge(F.stock_body())
+        pg = self.page(br, "#/setup", no_fsa=True,
+                       setup=setup_state(plan="update", mode="install", backup={"skipped": True}))
+        self.step(pg, "card")
+        with pg.expect_download() as download:
+            pg.click("[data-testid=setup-save]")
+        with tempfile.TemporaryDirectory() as tmp:
+            card = Path(tmp) / "SD"
+            (card / "DCIM" / "100RICOH").mkdir(parents=True)
+            (card / "QRFLECT3").write_bytes(download.value.path().read_bytes())
+            for leftover in ("KOMAID.TXT", "KOMARM.TXT", "KOMAPKG.BIN", "KOMABAK.BIN", "IROMINST.TXT",
+                             "DCIM/100RICOH/RIMG0001.JPG", "qrflect3-copy"):
+                with self.subTest(leftover=leftover):
+                    (card / leftover).write_bytes(b"keep")
+                    with pg.expect_file_chooser() as fc:
+                        pg.click("[data-testid=setup-check]")
+                    fc.value.set_files(str(card))
+                    self.wait(pg, "() => /clean setup card/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 4)
+                    self.assertEqual((card / leftover).read_bytes(), b"keep")
+                    (card / leftover).unlink()
+            with pg.expect_file_chooser() as fc:
+                pg.click("[data-testid=setup-check]")
+            fc.value.set_files(str(card))
+            self.wait(pg, "() => /The card is ready/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')")
 
     @unittest.skipUnless(STOCK_OK, NO_STOCK)
     def test_download_route_without_file_system_access(self):

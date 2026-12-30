@@ -390,7 +390,13 @@ export function iromVerdict(text, size, sum, previous, backup) {
   if (backup && !previous.some(p => p.sha256 === backup)) return 'irom-bad-backup';
   if (kv.result === 'same' && matches('dst_before')) return null;
   if (kv.copy_rc !== '0' || !matches('dst')) return 'irom-refused';
-  if (kv.result === 'recovered') return null;
+  if (kv.result === 'recovered') {
+    // irom.py only recovers a missing, empty or partial file. sum_file counts whole words.
+    const n = Number(kv.dst_before_size);
+    const limit = Math.max(size, previous.find(p => p.sha256 === backup)?.bytes || 0);
+    return empty || (kv.dst_before_valid === '0' && /^[1-9][0-9]*$/.test(kv.dst_before_size) &&
+      n < limit && n % 4 === 0 && /^0x[0-9a-f]{8}$/.test(kv.dst_before_sum)) ? null : 'irom-refused';
+  }
   if (kv.result !== 'installed' || !(empty || old)) return 'irom-refused';
   return old && backup !== old.sha256 ? 'irom-bad-backup' : null;
 }

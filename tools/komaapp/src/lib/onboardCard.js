@@ -225,12 +225,28 @@ export async function verifyFileList(list, job) {
   const top = files.filter(f => String(f.webkitRelativePath || f.name).split('/').length === 2);
   const entries = top.map(f => ({name: f.name, kind: 'file'}));
   if (files.some(f => String(f.webkitRelativePath).split('/')[1]?.toUpperCase() === 'DCIM' && String(f.webkitRelativePath).split('/').length > 2)) entries.push({name: 'DCIM', kind: 'directory'});
+  const refuse = detail => { throw Object.assign(new Error(detail), {stage: 'card', why: 'unsafe', detail}); };
+  const clean = 'Use a clean setup card without photos or leftover setup files.';
+  const seen = new Set();
+  for (const f of files) {
+    const path = String(f.webkitRelativePath || f.name).split('/');
+    if (path[0] !== root) refuse(clean);
+    if (path[1]?.startsWith('.')) continue;
+    if (path.length !== 2) {
+      if (job.service || job.mode === 'install' || path[1]?.toUpperCase() !== 'DCIM') refuse(clean);
+      continue;
+    }
+    const name = f.name.toUpperCase();
+    if (seen.has(name)) refuse(clean);
+    seen.add(name);
+    if (job.service) continue;
+    if (job.files.some(want => want.name === name)) continue;
+    if (job.mode === 'install' || !/^(KOMA(LOG|DIAG|TRC|TIME|BATT)\.TXT|PARAM\.(CUR|OK|BAD|SAV))$/.test(name)) refuse(clean);
+  }
   const verdict = judge(entries, job, root);
   if (!verdict.ok) throw Object.assign(new Error(verdict.why), {stage: 'card', why: verdict.why, names: verdict.names || []});
   if (job.service) {
     const filesByName = new Map();
-    const refuse = detail => { throw Object.assign(new Error(detail), {stage: 'card', why: 'unsafe', detail}); };
-    if (files.length !== top.length) refuse('Use a clean setup card without photos.');
     for (const f of top) {
       if (f.name.startsWith('.')) continue;
       if (filesByName.has(f.name) || !['KOMAID.TXT', 'KOMAPKG.BIN', 'GRMOD.BIN', 'IROMINST.TXT', 'KOMABAK.BIN'].includes(f.name)

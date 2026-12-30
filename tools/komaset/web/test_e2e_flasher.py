@@ -309,6 +309,10 @@ class Flasher(unittest.TestCase):
         self.write(pg, "IROMINST.TXT", good.replace("result=installed", "result=recovered"))
         self.rejected(pg)
         self.remove(pg, "KOMABAK.BIN")
+        for bad in fixture.impossible_recoveries(self.data["package"], held):
+            self.write(pg, "IROMINST.TXT", bad)
+            self.rejected(pg)
+        self.write(pg, "IROMINST.TXT", fixture.report("install", "recovered", self.data["package"]))
         pg.click("#readReceipt")
         pg.wait_for_selector("#saveReceipt")
         pg.go_back()
@@ -613,7 +617,8 @@ class Flasher(unittest.TestCase):
                 self.remove(pg, "photo.jpg")
                 pg.click("#retryPrepare")
                 self.prepared(pg, old if saved else None)
-                self.finished(pg, "recovered")
+                empty = {"bytes": 0, "sum": "0x00000000", "valid": 0}
+                self.finished(pg, "recovered", before=empty if saved else None)
                 pg.context.close()
                 self.contexts.pop()
 
