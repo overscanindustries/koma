@@ -641,6 +641,31 @@ mark_editor:
     beq 1f
     movs r0, #1
 1:  strb r0, [r1]
+    @ In monochrome only, hide the inoperative strength until toned.
+    ldrb r0, [r4, #15]
+    cmp r0, #0
+    bne level_ready
+    ldr r0, =kr_e_{ids['rp_p7']}
+    ldrb r1, [r4, #7]
+    cmp r1, #0
+    bne 4f
+    @ A single option disables both the adjustment keys and footer.
+    @ Hide the star without dropping the stored level from the draft.
+    movs r1, #1
+    lsls r1, r1, #8
+    bics r5, r1
+    ldr r1, =level_off
+    movs r2, #1
+    movs r3, #1
+    b 5f
+4:  ldr r1, =kv_opts_{ids['rp_p7']}_0
+    movs r2, #{len(B.DENS)}
+    ldrb r3, [r4, #8]
+    adds r3, #1
+5:  str r1, [r0, #4]
+    strb r2, [r0, #8]
+    strb r3, [r0, #9]
+level_ready:
     ldr r0, =modified_fields
     str r5, [r0]
     @ Surface adjustments inside DETAILS without scrolling into it.
@@ -674,25 +699,6 @@ mark_editor:
     adds r7, #1
     cmp r7, #ECOUNT
     blo 2b
-    @ In monochrome only, hide the inoperative strength until toned.
-    ldrb r0, [r4, #15]
-    cmp r0, #0
-    bne marked_done
-    ldr r0, =kr_e_{ids['rp_p7']}
-    ldrb r1, [r4, #7]
-    cmp r1, #0
-    bne 4f
-    ldr r1, =level_off
-    movs r2, #1
-    movs r3, #1
-    b 5f
-4:  ldr r1, =kv_opts_{ids['rp_p7']}_0
-    movs r2, #{len(B.DENS)}
-    ldrb r3, [r4, #8]
-    adds r3, #1
-5:  str r1, [r0, #4]
-    strb r2, [r0, #8]
-    strb r3, [r0, #9]
 marked_done:
     pop {{r4, r5, r6, r7}}
     pop {{r3}}
@@ -850,14 +856,7 @@ draft_key:
 2:  movs r5, r1
     cmp r7, #0x50
     beq dk_ok
-    cmp r6, #8
-    bne 1f
-    ldrb r0, [r4, #15]
-    ldrb r1, [r4, #7]
-    orrs r0, r1
-    bne 1f
-    b dk_stay
-1:  ldrb r0, [r5, #9]
+    ldrb r0, [r5, #9]                @ single-option rows clamp at 1 in both directions
     cmp r6, #10
     bne 5f
     ldrb r1, [r4, #17]

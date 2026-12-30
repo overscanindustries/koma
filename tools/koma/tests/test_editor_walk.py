@@ -358,3 +358,52 @@ def test_copy_from_all_named_looks_preserves_kind_and_effects():
         assert u.read(dest, 12) == _record(source)
         assert u.u8(fx + slot - 1) == 0x5b and u.u8(B.ACT) == 0
         assert u.u8(res(r, "kf_menu5__draft") + 18) == B.CURATED[source - 1]["type"]
+
+
+def test_tone_level_disabled_and_reenabled_with_pending_edit():
+    from koma.features import menu_footer
+    from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R7
+
+    r = link([F.make("menu5"), F.make("bwrecipes", {"picker": "unified"}),
+              F.make("fx"), F.make("settingsio-menu")])
+    for save in (False, True):
+        u = boot(r)
+        for site in (0xD3A68, 0x6BDEA, 0xE3698):
+            u.stub(site, "stock", 9 if site == 0xE3698 else 0)
+
+        def sym(name):
+            return res(r, "kf_menu5__" + name)
+
+        def keys(*codes):
+            for code in codes:
+                assert u.thumb(sym("classify"), {UC_ARM_REG_R0: code}) == 0xff
+
+        def hint():
+            u.run_site(menu_footer.SITE, menu_footer.SITE + 4, {UC_ARM_REG_R0: 15, UC_ARM_REG_R7: 3})
+            return u.uc.reg_read(UC_ARM_REG_R0) + u.uc.reg_read(UC_ARM_REG_R1)
+
+        u.uc.mem_write(M.D_TAB, bytes([2]))
+        u.uc.mem_write(sym("kmv") + 1, bytes([1, 0, P.ORDER.index(1) + 1]))
+        u.thumb(sym("setup_enter"), {UC_ARM_REG_R0: 2})
+        before = u.read(0x1B000, 4096)
+        left, right, up, down = 0x10, 0x20, 0x30, 0x40
+        keys(down, right, down, right, up, left, down)
+        row = sym("tblE") + 24
+        assert text(u, word(u, word(u, row))) == "TONE LEVEL"
+        assert text(u, word(u, word(u, word(u, row + 4)))) == "--"
+        assert hint() == sym("hint_save_only_end")
+        keys(left, right)
+        assert u.u8(sym("draft") + 8) == 3
+        keys(up, right, down)
+        assert text(u, word(u, word(u, row))) == "TONE LEVEL*"
+        assert u.u8(row + 9) == 4 and hint() == sym("hint_long_end")
+        assert text(u, word(u, sym("hint_long"))) == "DEFAULT 3"
+        keys(up, left, down)
+        assert hint() == sym("hint_save_only_end")
+        if save:
+            assert u.thumb(sym("classify"), {UC_ARM_REG_R0: 0x50}) == 9
+            assert u.u8(B.ACT) == 1 and u.read(B.EB + 6, 2) == bytes([0, 3])
+        else:
+            # The stock cancel path commits the SETUP table, never the private draft.
+            u.thumb(sym("ksync_store"), {})
+            assert u.read(0x1B000, 4096) == before

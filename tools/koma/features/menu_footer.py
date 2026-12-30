@@ -148,6 +148,8 @@ SOURCE += """
 hint_open_end:
     .word empty_icon, blank_hint, 0x1f344a, hint_back, 0
 hint_back_end:
+    .word empty_icon, blank_hint, 0x1f344a, hint_save, 0
+hint_save_only_end:
     .word empty_icon, hint_long, 0x1f344a, hint_save, 0
 hint_long_end:
     .word empty_icon, hint_default, 0x1f344a, hint_save, 0
@@ -176,7 +178,17 @@ contextual_hint:
     beq ch_reset
     cmp r1, #10
     beq ch_save
-    ldr r2, =modified_fields
+    @ Numeric rows with a single option (TONE LEVEL while toning is OFF)
+    @ have no adjustment. OK still saves the pending draft.
+    ldr r3, =entry_ptrs
+    lsls r2, r1, #2
+    ldr r3, [r3, r2]
+    ldrb r2, [r3, #8]
+    cmp r2, #1
+    bne 1f
+    ldr r0, =hint_save_only_end
+    bx lr
+1:  ldr r2, =modified_fields
     ldr r2, [r2]
     lsrs r2, r2, r1
     movs r3, #1
