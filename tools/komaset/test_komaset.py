@@ -96,11 +96,12 @@ class T(unittest.TestCase):
     def test_ambiguous_standard_requires_an_explicit_choice(self):
         base = self.w("base", self.looks(b"240K1.0"))
         out = self.d / "out"
-        rc, _, err = self.runreal("apply", self.w("edit", "recipe_rcp_active = STANDARD"),
-                                  "--base", base, "-o", str(out))
-        self.assertEqual(rc, 2)
-        self.assertIn("line 1", err)
-        self.assertFalse(out.exists())
+        for suffix in ("", "   ; 0x8c0 = 0x00"):
+            edit = self.w("edit", "recipe_rcp_active = STANDARD" + suffix)
+            rc, _, err = self.runreal("apply", edit, "--base", base, "-o", str(out))
+            self.assertEqual(rc, 2)
+            self.assertIn("line 1", err)
+            self.assertFalse(out.exists())
 
     def test_conversion_keeps_target_header_even_with_exclusions_disabled(self):
         for a, b in [(b"240K1.0", b"240K1.1"), (b"240K1.1", b"240K1.0")]:

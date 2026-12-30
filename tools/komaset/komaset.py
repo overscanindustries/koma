@@ -452,7 +452,7 @@ def cmd_apply(args):
                 comment = text.splitlines()[n - 1].partition(";")[2].strip()
                 if re.fullmatch(r"0x8c0\s*=\s*0x15", comment, re.I):
                     v = "0x15"
-                elif not re.fullmatch(r"0x8c0\s*=\s*0x00", comment, re.I):
+                else:
                     raise ValueError("ambiguous STANDARD, use 0x15 for Koma 1.0 STANDARD or 0x00 for OFF")
             blk[f.offset:f.end] = f.parse(v)
         except ValueError as e:
