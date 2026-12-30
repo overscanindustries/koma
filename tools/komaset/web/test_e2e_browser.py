@@ -283,6 +283,40 @@ class E2E(unittest.TestCase):
                 self.assertEqual(br.body.ram[0x8CE], 1 - on)
                 self.assertTrue(pg.evaluate("() => $('looksErr').hidden"))
 
+    def test_legacy_dial_writes_and_verifies_entire_mask(self):
+        for tag in (MOCK_TAG, MOCK_TAG_10):
+            br = self.bridge(tag=tag)
+            pg = self.page(br, "#looks")
+            self.wait(pg, "() => L.mode === 'live' && L.live.blk && $('looksList').children.length > 0", 15, "the looks")
+            for raw, rid in (("00000000", 2), ("ffffffff", 1), ("ff001234", 2), ("0f08124f", 1)):
+                with self.subTest(tag=tag, mask=raw):
+                    br.body.ram[0xA18:0xA1C] = bytes.fromhex(raw)
+                    br.body.ram[0x8CE] = int(tag == MOCK_TAG)
+                    pg.evaluate("""async id => { await looksRead(); L.sel = id; looksPickAdj(0);
+                        clearTimeout(L.timer); await looksFlush(); }""", rid)
+                    self.assertIn("verified", pg.inner_text("#looksStatus"))
+                    expected = bytes.fromhex("0d08124d" if rid == 2 else "0e08124e")
+                    self.assertEqual(br.body.ram[0xA18:0xA1C], expected)
+            # The write reaches the camera but an unwritten byte differs on readback.
+            br.body.ram[0xA18:0xA1C] = bytes.fromhex("0f08124f")
+            pg.evaluate("async () => { await looksRead(); L.sel = 2; looksPickAdj(0); clearTimeout(L.timer); }")
+            br.body.ram[0xA19] = 0
+            pg.evaluate("() => looksFlush()")
+            self.assertNotIn("verified", pg.inner_text("#looksStatus"))
+            self.assertFalse(pg.evaluate("() => $('looksErr').hidden"))
+
+            br.body.ram[0xA18:0xA1C] = bytes.fromhex("0f08124f")
+            def interrupted(route):
+                write = route.request.post_data_json[0]
+                br.body.ram[write["off"]] = write["val"]
+                route.fulfill(status=502, json={"error": "interrupted"})
+            pg.route("**/ram/batch", interrupted)
+            pg.evaluate("""async () => { await looksRead(); L.sel = 2; looksPickAdj(0);
+                clearTimeout(L.timer); await looksFlush(); }""")
+            self.assertEqual(br.body.ram[0xA18:0xA1C], bytes.fromhex("0d08124f"))
+            self.assertNotIn("verified", pg.inner_text("#looksStatus"))
+            self.assertFalse(pg.evaluate("() => $('looksErr').hidden"))
+
     def test_photos_grid_lightbox_download(self):
         br = self.bridge()
         pg = self.page(br, "#photos")
