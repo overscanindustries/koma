@@ -303,6 +303,8 @@ def convert_looks(target, source):
     to, frm = look_layout(target), look_layout(source)
     if to is None or frm is None or to == frm:
         return out
+    # The converted records use the destination layout, including on --include-excluded.
+    out[KSIO_OFF:0x900] = target[KSIO_OFF:0x900]
     for lo, hi in STD_10_BYTES + (MY_LOOKS_BYTES,):
         out[lo:hi] = target[lo:hi]
     if to == LOOKS_11:
@@ -369,6 +371,8 @@ def render_text(blk, m):
         w = max(len(f.name) for f in fs)
         for f in fs:
             v, c = f.render(blk)
+            if f.name == "recipe_rcp_active" and blk[f.offset] == 0:
+                v = {LOOKS_10: "OFF", None: "0x00"}.get(look_layout(blk), v)
             out.append(f"{f.name.ljust(w)} = {v}   ; {c}" if f.type != "bytes" else f"{f.name.ljust(w)} = {v}   ; {c}")
         out.append("")
     out.append("[raw]")
@@ -434,13 +438,22 @@ def parse_text(text, m):
 
 def cmd_apply(args):
     m = load_map(args)
-    fields, raws, errs = parse_text(Path(args.input).read_text(), m)
+    text = Path(args.input).read_text()
+    fields, raws, errs = parse_text(text, m)
     blk = load_block(args.base, m) if args.base else bytearray(b"\xff" * m.size)
     for _, lo, data in raws:
         blk[lo:lo + len(data)] = data
-    for k, (n, v) in fields.items():
+    # Resolve the old ambiguous label only after applying the store header and tag.
+    for k in sorted(fields, key=lambda key: key == "recipe_rcp_active"):
+        n, v = fields[k]
         f = m.by_name[k]
         try:
+            if k == "recipe_rcp_active" and v.upper() == "STANDARD" and look_layout(blk) != LOOKS_11:
+                comment = text.splitlines()[n - 1].partition(";")[2].strip()
+                if re.fullmatch(r"0x8c0\s*=\s*0x15", comment, re.I):
+                    v = "0x15"
+                elif not re.fullmatch(r"0x8c0\s*=\s*0x00", comment, re.I):
+                    raise ValueError("ambiguous STANDARD, use 0x15 for Koma 1.0 STANDARD or 0x00 for OFF")
             blk[f.offset:f.end] = f.parse(v)
         except ValueError as e:
             errs.append(f"line {n}: {k} = {v}: {e}")
@@ -504,6 +517,7 @@ def cmd_merge(args):
     lt, ls = look_layout(t), look_layout(s)
     if lt and ls and lt != ls:
         s = convert_looks(t, s)
+        print("kept target KSIO header for the converted layout", file=sys.stderr)
         print(f"note: looks converted from the Koma {ls} format to the Koma {lt} format", file=sys.stderr)
     elif recipe_layout(t) != recipe_layout(s):
         print("error: these files store looks in different formats; the looks cannot be copied", file=sys.stderr)
@@ -618,7 +632,8 @@ def main(argv=None):
     p.add_argument("--target", required=True)
     p.add_argument("--source", required=True)
     p.add_argument("-o", "--output", required=True)
-    p.add_argument("--include-excluded", action="store_true")
+    p.add_argument("--include-excluded", action="store_true",
+                   help="copy excluded fields too (layout conversion always keeps the target KSIO header)")
     p.add_argument("--force", action="store_true")
     p = add("check", cmd_check, help="validate a block")
     p.add_argument("input")

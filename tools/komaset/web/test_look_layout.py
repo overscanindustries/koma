@@ -19,7 +19,6 @@ import mockcard  # noqa: E402
 
 LIB = HERE.parents[1] / "komaapp" / "src" / "lib"
 DEMO = (HERE / "testdata" / "demo-main.cur").read_bytes()
-KSIO = range(0x8D0, 0x900)
 
 
 def node(prog, data=None):
@@ -72,9 +71,7 @@ class LookLayout(unittest.TestCase):
                    [[list(t), list(s)] for t, s in pairs])
         for (t, s), out in zip(pairs, got):
             want = komaset.convert_looks(t, s)
-            for i in range(4096):
-                if i not in KSIO:
-                    self.assertEqual(out[i], want[i], hex(i))
+            self.assertEqual(bytearray(out), want)
             self.assertEqual(komaset.look_layout(bytearray(out)), komaset.look_layout(t))
 
     def test_picks_and_edits_match_the_camera(self):

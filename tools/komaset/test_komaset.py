@@ -79,6 +79,41 @@ class T(unittest.TestCase):
         b[0x8C0], b[0x030] = act, imgset
         return b
 
+    def test_standard_text(self):
+        for tag, value, label in [(b"240K1.0", 21, "STANDARD"), (b"240K1.0", 0, "OFF"),
+                                  (b"240K1.1", 0, "STANDARD"), (b"240K1.1", 1, "0x01")]:
+            base = self.w("base", self.looks(tag))
+            line = f"recipe_rcp_active = {label}   ; 0x8c0 = 0x15"
+            out = self.d / "out"
+            rc, _, err = self.runreal("apply", self.w("edit", line), "--base", base, "-o", str(out))
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.read_bytes()[0x8C0], value)
+            dump = K.render_text(out.read_bytes(), K.Map(self.REAL_MAP))
+            rc, _, err = self.runreal("apply", self.w("dump", dump), "-o", str(out))
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.read_bytes()[0x8C0], value)
+
+    def test_ambiguous_standard_requires_an_explicit_choice(self):
+        base = self.w("base", self.looks(b"240K1.0"))
+        out = self.d / "out"
+        rc, _, err = self.runreal("apply", self.w("edit", "recipe_rcp_active = STANDARD"),
+                                  "--base", base, "-o", str(out))
+        self.assertEqual(rc, 2)
+        self.assertIn("line 1", err)
+        self.assertFalse(out.exists())
+
+    def test_conversion_keeps_target_header_even_with_exclusions_disabled(self):
+        for a, b in [(b"240K1.0", b"240K1.1"), (b"240K1.1", b"240K1.0")]:
+            target, source = self.looks(a), self.looks(b)
+            source[0x8dc] = 3
+            source[0x910] = 42
+            out = self.d / "out"
+            rc, _, err = self.runreal("merge", "--include-excluded", "--target", self.w("t", target),
+                                      "--source", self.w("s", source), "-o", str(out))
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.read_bytes()[0x8d0:0x900], target[0x8d0:0x900])
+            self.assertEqual(out.read_bytes()[0x910], 42)
+
     def test_look_layout_follows_the_release_tag(self):
         for tag, want in ((b"240K1.0", K.LOOKS_10), (b"240K1.1", K.LOOKS_11), (b"240K1.2", None), (b"240K2.0", None),
                           (b"240K2", None), (b"Rev024M", None), (b"Rev0240", None)):
