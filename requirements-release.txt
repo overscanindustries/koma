@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest
+playwright
+fonttools
+opencv-python-headless
+pyobjc-framework-Cocoa; sys_platform == 'darwin'
