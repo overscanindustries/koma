@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""End-to-end: komabridge's HTTP API against the real 2.40 firmware + koma04 in the emulator (`--emu` backend).
+"""End-to-end: komabridge's HTTP API against the real 2.40 firmware + the packaged module in the emulator (`--emu` backend).
 SIMULATED (tools/koma/emu, Unicorn); not camera evidence. Skipped unless KOMA_FIRMWARE names the firmware file and the
 emulator imports (unicorn). One boot, one reboot; the steps run in order (test_1 .. test_5) and take a few minutes.
 
   KOMA_FIRMWARE=firmware/original/gr-240.exe .venv/bin/python tools/komaset/bridge/test_emu_integration.py
 
 EMU_SHOTS=<dir> saves the menu frame (osd-menu.png, plus osd-menu-on-grey.png when Pillow is there) and the other
-frames there. EMU_MODULE=<grmod> picks another module (default: emulink.DEFAULT_MODULE).
+frames there. EMU_MODULE=<grmod> picks another module (default: dist-release).
 """
 import base64
 import json
@@ -45,6 +45,20 @@ def timed(name):
     return wrap
 
 
+class Startup(unittest.TestCase):
+    def test_failed_boot_reports_reason(self):
+        from unittest.mock import patch
+        with patch.object(emulink.EmuCamera, "_boot", side_effect=RuntimeError("missing module")):
+            backend = emulink.EmuBackend(b"test")
+            self.addCleanup(backend.cam.close)
+            self.assertIsInstance(backend.cam.booting.exception(timeout=5), RuntimeError)
+            status = backend.info()
+            self.assertFalse(status["booting"])
+            with patch.object(EmuBridge, "req", return_value=(200, {}, {"emu": status})):
+                with self.assertRaisesRegex(RuntimeError, "missing module"):
+                    EmuBridge.wait_connected(1, limit=0.1)
+
+
 @unittest.skipUnless(DEPS, f"--emu deps missing: {WHY}")
 class EmuBridge(unittest.TestCase):
     @classmethod
@@ -58,6 +72,7 @@ class EmuBridge(unittest.TestCase):
         cls.port = cls.server.server_address[1]
         cls.server.RequestHandlerClass = KB.make_handler(cls.link, cls.port)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.close_backend)
         cls.wait_connected(boots=1)
         TIMES["boot (to /status connected)"] = [round(time.time() - t0, 1)]
         if os.environ.get("EMU_SHOTS"):
@@ -69,7 +84,7 @@ class EmuBridge(unittest.TestCase):
             cls.shots = Path(tmp.name)
 
     @classmethod
-    def tearDownClass(cls):
+    def close_backend(cls):
         cls.link.stop_live()
         cls.server.shutdown()
         cls.server.server_close()
@@ -96,6 +111,8 @@ class EmuBridge(unittest.TestCase):
         end = time.time() + limit
         while time.time() < end:
             _, _, st = cls.req("GET", "/status", timeout=30)
+            if error := st.get("emu", {}).get("boot_error"):
+                raise RuntimeError(error)
             if st.get("connected") and st["emu"]["boots"] >= boots:
                 return st
             time.sleep(2)

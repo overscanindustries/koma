@@ -73,6 +73,40 @@ def _known_tables():
     return known
 
 
+def format_internal(s, names, log):
+    m = s.m
+    # The model only takes a full press after the modelled internal memory is formatted (capture-device notes; same
+    # native-menu key sequence as the emu-frontier-2 long-exposure and recipe-slots emulator proofs).
+    keys = list(FORMAT_KEYS)
+    if "menu5" in names:
+        # Release builds always have three tabs, regardless of saved settings.
+        # Find the original FORMAT INT. MEM. action by its label pointer.
+        # Storage and keys here belong solely to the emulated camera.
+        layout = 2 if "settingsio-menu" in names else 0
+        tabs = 4 if layout == 0 else 2
+        for code, wait in [keys[0]] + [keys[1]] * tabs:
+            s.tap(code)
+            s.run_for(int(wait))
+        table, count = m.u32(0x1C23E0), m.u8(0x1C23EC)
+        if not table or not 1 <= count <= 30:
+            raise RuntimeError(f"Unexpected simulated SETUP table {table:#x}, {count} entries")
+        label = m.u32(0x1C224C + 12)
+        matches = [j + 1 for j in range(count) if m.u32(table + 12 * j) == label]
+        if len(matches) != 1:
+            raise RuntimeError(f"Simulated internal format row missing in layout {layout}, table {table:#x}")
+        target = matches[0]
+        log(f"Simulated SETUP layout {layout}, internal format row {target}/{count}")
+        for j in range(target):
+            s.tap(DOWN)
+            s.run_for(int(4e7 if j + 1 == target else 3e7))
+        if (m.u32(0x1C23E0), m.u8(0x1C23EE), m.u8(0x1C23F0)) != (table, target, 2):
+            raise RuntimeError("Unexpected simulated SETUP cursor before format")
+        keys = keys[4:]
+    for code, wait in keys:
+        s.tap(code)
+        s.run_for(int(wait))
+
+
 def run(module: bytes, side: dict | None = None, only: list[str] | None = None, out_json: Path | None = None, verbose=True,
         boot_limit=int(1.5e8), ready_vt=int(5e8), shot_limit=int(3e8), rl1_wait=int(1.2e8)):
     from .emu.grdemu.capture_device import install as cc1_install
@@ -178,36 +212,7 @@ def run(module: bytes, side: dict | None = None, only: list[str] | None = None, 
     s.run_until(max(ready_vt, m.vt))
     s.sync_dial()
     s.run_for(int(2e7))
-    # The model only takes a full press after the modelled internal memory is formatted (capture-device notes; same
-    # native-menu key sequence as the emu-frontier-2 long-exposure and recipe-slots emulator proofs).
-    keys = list(FORMAT_KEYS)
-    if "menu5" in names:
-        # Release builds always have three tabs, regardless of saved settings.
-        # Find the original FORMAT INT. MEM. action by its label pointer.
-        # Storage and keys here belong solely to the emulated camera.
-        layout = 2 if "settingsio-menu" in names else 0
-        tabs = 4 if layout == 0 else 2
-        for code, wait in [keys[0]] + [keys[1]] * tabs:
-            s.tap(code)
-            s.run_for(int(wait))
-        table, count = m.u32(0x1C23E0), m.u8(0x1C23EC)
-        if not table or not 1 <= count <= 30:
-            raise RuntimeError(f"Unexpected simulated SETUP table {table:#x}, {count} entries")
-        label = m.u32(0x1C224C + 12)
-        matches = [j + 1 for j in range(count) if m.u32(table + 12 * j) == label]
-        if len(matches) != 1:
-            raise RuntimeError(f"Simulated internal format row missing in layout {layout}, table {table:#x}")
-        target = matches[0]
-        log(f"Simulated SETUP layout {layout}, internal format row {target}/{count}")
-        for j in range(target):
-            s.tap(DOWN)
-            s.run_for(int(4e7 if j + 1 == target else 3e7))
-        if (m.u32(0x1C23E0), m.u8(0x1C23EE), m.u8(0x1C23F0)) != (table, target, 2):
-            raise RuntimeError("Unexpected simulated SETUP cursor before format")
-        keys = keys[4:]
-    for code, wait in keys:
-        s.tap(code)
-        s.run_for(int(wait))
+    format_internal(s, names, log)
     log(f"ready + formatted: vt {m.vt:,} at {time.time() - t0:.0f}s")
     pokes = {}
     for n in sel:

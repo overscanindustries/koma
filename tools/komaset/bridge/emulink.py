@@ -29,7 +29,7 @@ What is not the firmware (stand-ins, also listed in EmuCamera.standins):
 from __future__ import annotations
 
 import concurrent.futures
-import importlib.util
+import json
 import os
 import struct
 import sys
@@ -47,9 +47,6 @@ for p in (str(TOOLS), str(HERE)):
 from grdusb import descriptors  # noqa: E402
 from grdusb.mock import _dirent, _frame  # noqa: E402
 from grdusb.transport import TransportError, TransportTimeout  # noqa: E402
-
-DEFAULT_MODULE = ROOT / "analysis/koma-0.4-candidate/koma04.grmod"
-TETHER_SCENARIO = ROOT / "analysis/tether-feature/scenario.py"
 
 XSTATE, USB_BUF = 0x1BD2D0, 0x1BD308
 USB_BUF_LITERAL = 0x0BF844E0          # literal 0x537d0 (tDcx init 0x5373e is not run in the model)
@@ -82,24 +79,48 @@ def deps_ok() -> tuple[bool, str]:
     return True, ""
 
 
-def _load_tether():
-    spec = importlib.util.spec_from_file_location("tether_scenario_emulink", TETHER_SCENARIO)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def packaged_module():
+    from koma import firmware, loader
+    from koma.linker import KOMA_VERSION
+    dist = ROOT / "dist-release"
+    package = json.loads((dist / f"koma-{KOMA_VERSION}.json").read_text())["package"]
+    return loader.apply_delta(firmware.stock(), (dist / package["delta"]["file"]).read_bytes(), package["sha256"])
 
 
-def _session_class(T):
-    """The tether scenario's session plus raw 0xcb6c4 calls with a larger stack frame (ROOM) than Tether.call's 0x40."""
+def _session_class():
+    from koma.emu.grdui import session as S
+    from koma.emu.grdemu.capture_device import install
     from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
                                    UC_ARM_REG_R3, UC_ARM_REG_SP)
 
-    class EmuSession(T.Tether):
+    class EmuSession(S.Session):
         def __init__(self, *a, **kw):
             self.raw, self.raw_ret = [], None
             super().__init__(*a, **kw)
 
+        def _install(self, e):
+            super()._install(e)
+            install(e, mode="passive")
+
+        attach_pending = False
+        attach_return = None
+
         def _on_poll(self, m):
+            if self.attach_return:
+                lr, sp = self.attach_return
+                self.attach_return = None
+                m.uc.reg_write(UC_ARM_REG_LR, lr)
+                m.uc.reg_write(UC_ARM_REG_SP, sp)
+                return
+            if self.attach_pending and self._saved_lr is None and not self.pending_inject:
+                self.attach_pending = False
+                sp = m.uc.reg_read(UC_ARM_REG_SP)
+                self.attach_return = m.uc.reg_read(UC_ARM_REG_LR), sp
+                m.uc.reg_write(UC_ARM_REG_R0, 0)
+                m.uc.reg_write(UC_ARM_REG_SP, (sp - 0x40) & ~7)
+                m.uc.reg_write(UC_ARM_REG_LR, S.POLL | 1)
+                m.uc.reg_write(UC_ARM_REG_PC, 0x131B3A | 1)
+                return
             if self.raw_ret is not None:
                 lr, sp, frame, out = self.raw_ret
                 self.raw_ret = None
@@ -114,8 +135,7 @@ def _session_class(T):
                 m.uc.reg_write(UC_ARM_REG_LR, lr)
                 m.uc.reg_write(UC_ARM_REG_SP, sp)
                 return
-            if (self.raw and self._saved_lr is None and self._call_ret is None and not self.calls
-                    and not self.pending_inject):
+            if (self.raw and self._saved_lr is None and not self.pending_inject):
                 event, data, out = self.raw.pop(0)
                 lr, sp = m.uc.reg_read(UC_ARM_REG_LR), m.uc.reg_read(UC_ARM_REG_SP)
                 frame = (sp - ROOM) & ~7
@@ -128,7 +148,7 @@ def _session_class(T):
                                   (event, frame + 0x20, len(data), frame + 0x10)):
                     m.uc.reg_write(reg, v)
                 m.uc.reg_write(UC_ARM_REG_SP, frame)
-                m.uc.reg_write(UC_ARM_REG_LR, T.S.POLL | 1)
+                m.uc.reg_write(UC_ARM_REG_LR, S.POLL | 1)
                 m.uc.reg_write(UC_ARM_REG_PC, DCX | 1)
                 self.raw_ret = (lr, sp, frame, out)
                 return
@@ -141,7 +161,7 @@ class EmuCamera:
     methods submit work there and wait. `lock` guards the small state shared with the HTTP threads."""
 
     def __init__(self, module: bytes | None = None, card: dict | None = None, log=print):
-        self.module = module if module is not None else DEFAULT_MODULE.read_bytes()
+        self.module = module if module is not None else packaged_module()
         self.card0 = dict(card or {})
         self.log = log
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="emu")
@@ -155,7 +175,6 @@ class EmuCamera:
         self.last_wall = None
         self.armed = False
         self.boot_info: dict = {}
-        self.T = None
         self.pending_reboot = False
         self.upload_open = False
         self.poff_armed = False
@@ -184,10 +203,7 @@ class EmuCamera:
     # ---- boot (worker thread)
     def _boot(self, card: dict):
         t0 = time.time()
-        if self.T is None:
-            self.T = _load_tether()
-            self.Session = _session_class(self.T)
-        T = self.T
+        from koma.smoke import LOADER_EXITS, format_internal
         import tempfile
         from koma import features as F
         from koma import firmware as fw
@@ -198,10 +214,10 @@ class EmuCamera:
         files = {k: v for k, v in card.items() if k != "GRMOD.BIN"}
         files["GRMOD.BIN"] = self.module
         self.boots += 1
-        s = self.Session(f"bridge-emu-{self.boots}", keys={}, log_access=False, files=files, image=fw.loader_image())
+        s = _session_class()(f"bridge-emu-{self.boots}", keys={}, log_access=False, files=files, image=fw.loader_image())
         m = s.m
         exits = []
-        for addr, n in T.LOADER_EXITS.items():
+        for addr, n in LOADER_EXITS.items():
             m.at(addr, lambda mm, n=n: exits.append(n))
         for n in names:   # feature-declared install-time stubs, exactly as koma smoke applies them
             for addr in getattr(F.module(n), "SMOKE_STUBS", {}):
@@ -216,16 +232,16 @@ class EmuCamera:
         s.run_until(int(5e8))
         s.sync_dial()
         s.run_for(int(2e7))
-        keys = list(T.FORMAT_KEYS)
-        if "menu5" in names:
-            keys[2:2] = [(T.RIGHT, 3e7)] * 3
-        for code, wait in keys:
-            s.tap(code)
-            s.run_for(int(wait))
+        format_internal(s, names, self.log)
         s.run_for(int(1e7))
         s.emu.cc1_timing.mode = "irq-suppressed"
-        s.call("usb-attach 0x131b3a(0)", 0x131B3A, args=(0,))
-        T.drain(s)
+        s.attach_pending = True
+        for _ in range(20):
+            s.run_for(2_000_000)
+            if not s.attach_pending and s.attach_return is None:
+                break
+        else:
+            raise RuntimeError("Simulated USB attach did not return")
         s.run_for(int(1.5e8))
         standins = []
         if m.u32(XSTATE) != 1:
@@ -482,7 +498,7 @@ class EmuBackend:
 
     def info(self) -> dict:
         i = self.cam.info()
-        i["booting"] = not self.cam.ready
+        i["booting"] = not i["ready"] and i["boot_error"] is None
         return i
 
     def open(self):
