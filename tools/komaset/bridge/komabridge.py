@@ -607,6 +607,8 @@ class Link:
         self.photo_meta: dict = {}  # (path, size, stamp) -> (date, w, h)
         self.cache: "collections.OrderedDict[str, bytes]" = collections.OrderedDict()
         self.cache_bytes = 0
+        self.confirmed = set()  # JPEG paths found by -INFO before the directory catches up
+        self.listed = {}  # last pre-press listing, for detecting media changes
         self.tether = None  # {"active": bool} after /tether/start
         self.tether_stops = 0  # bumped by every /tether/stop: a start that waited for the lock behind one is dropped
         # tether timings (seconds); tests shorten them
@@ -752,12 +754,17 @@ class Link:
         self._look_layout = None
         self.firmware = None
         self.ver_at = None
-        self.cache.clear()
-        self.cache_bytes = 0
-        self.photo_meta.clear()
+        self._forget_photos()
         self.tether = None
         self.message = message
         self.problem = problem
+
+    def _forget_photos(self):
+        self.cache.clear()
+        self.cache_bytes = 0
+        self.photo_meta.clear()
+        self.confirmed.clear()
+        self.listed.clear()
 
     def _check_card(self):
         """A card command while the camera writes a photo can corrupt the photo."""
@@ -1374,7 +1381,7 @@ def _shot_idle(st: dict) -> bool:
     return st.get("cam_state") == 2 and st.get("monitor_run") == 1
 
 
-def wait_settled(link: Link, s: BridgeSession, deadline: float) -> float | None:
+def wait_settled(link: Link, s: BridgeSession, deadline: float, *, capture=None) -> float | None:
     """Poll -KSTA until the camera is idle (after cam_state 6 or 9 was seen, or after link.settle_unseen_s if it never
     was) and stays idle for link.settle_delay_s. Clears link.shot_pending and returns the seconds waited. None when the
     deadline passes or the camera stops answering -KSTA: the card stays blocked."""
@@ -1390,6 +1397,8 @@ def wait_settled(link: Link, s: BridgeSession, deadline: float) -> float | None:
         if now >= deadline:
             break
         seen |= st.get("cam_state") in (6, 9)
+        if capture is not None and st.get("cam_state") == 9:
+            capture.set()
         if _shot_idle(st) and (seen or now - t0 >= link.settle_unseen_s):
             if idle_since is None:
                 idle_since = now
@@ -1413,6 +1422,32 @@ def _wait_idle(link: Link, s: BridgeSession) -> bool:
     return True
 
 
+def _shot_baseline(link: Link, s: BridgeSession):
+    """Only predict a file known to be absent before the press. The directory can lag for a whole session."""
+    listed = {(f, e.name): (e.size, e.modified) for f, e in dcim_jpegs(s)}
+    if any(listed.get(key) != value for key, value in link.listed.items()):
+        link._forget_photos()
+    link.confirmed.difference_update(listed)
+    if link.confirmed and info_size(s, *max(link.confirmed)) is None:
+        # A file we read earlier disappeared. Rebuild from this card, including any hidden tail.
+        link._forget_photos()
+    link.listed = listed
+    before = set(listed) | link.confirmed
+    for _ in range(16):  # bound preflight time on a very stale directory
+        candidate = predict_next(before)
+        if not candidate:
+            break
+        try:
+            s.info(f"{DCIM}/{candidate[0]}/{candidate[1]}")
+        except CameraError as exc:
+            if str(exc).startswith("450 "):
+                return before, candidate
+            raise
+        before.add(candidate)  # already present, even if empty
+        link.confirmed.add(candidate)
+    return before, None
+
+
 def tether_shoot(link: Link, fetch: bool, *, cancel: threading.Event | None = None) -> dict:
     """cancel: set by Interval.stop; checked under the camera lock, so a shot still waiting for the lock never fires."""
     def fn(s):
@@ -1432,16 +1467,28 @@ def tether_shoot(link: Link, fetch: bool, *, cancel: threading.Event | None = No
             return {"ok": False, "outcome": "no_state", "replies": log, "message": NO_STATE_MESSAGE}
         if link.shot_pending and wait_settled(link, s, link.clock() + link.shot_timeout_s) is None:
             return unsettled
-        before = {(f, e.name) for f, e in dcim_jpegs(s)}
-        predicted = predict_next(before)
+        mark = len(s.history)
+        before, predicted = _shot_baseline(link, s)
+        # -INFO can interrupt live view. Re-arm before pressing and check idle once more.
+        link._rearm_if_read(mark)
+        if not _wait_idle(link, s):
+            return unsettled
+        if cancel is not None and cancel.is_set():
+            return {"ok": False, "outcome": "cancelled"}
         if not _press(link, s, log, full=True):
             return {"ok": False, "outcome": "refused", "replies": log,
                     "message": "The camera refused the shutter press (see replies). Keys were released."}
         deadline = link.clock() + link.shot_timeout_s
-        if wait_settled(link, s, deadline) is None:  # no card command before this
+        captured = threading.Event()
+        if wait_settled(link, s, deadline, capture=captured) is None:  # no card command before this
             return unsettled
         while True:
             new = [(f, e) for f, e in dcim_jpegs(s) if (f, e.name) not in before]
+            # A delayed entry alone cannot confirm a press. For rollover or a different filename
+            # require a capture transition and exactly one new path.
+            expected = [(f, e) for f, e in new if (f, e.name) == predicted]
+            if expected or not captured.is_set() or len(new) != 1:
+                new = expected
             if not new and predicted:  # -NLST can lag the file within one USB session: ask for the next name directly
                 size = info_size(s, predicted[0], predicted[1])
                 if size is not None:
@@ -1468,10 +1515,20 @@ def tether_shoot(link: Link, fetch: bool, *, cancel: threading.Event | None = No
             _release(s, log)
             return {"ok": False, "outcome": "incomplete", "replies": log,
                     "message": "A new photo appeared but the camera did not finish writing it in time."}
+        link.confirmed.add((folder, entry.name))
+        # Never return a cached photo from a previous card with the same file number.
+        path = f"{DCIM}/{folder}/{entry.name}"
+        link.cache_bytes -= len(link.cache.pop(path, b""))
+        link.photo_meta.pop((path, entry.size, entry.modified), None)
         out = {"ok": True, "outcome": "shot", "replies": log, "photo": photo_record(link, s, folder, entry),
                "message": "Photo taken."}
         if fetch:
-            out["jpeg"] = base64.b64encode(link.cached_read(s, f"{DCIM}/{folder}/{entry.name}")).decode()
+            data = link.cached_read(s, path)
+            if len(data) != entry.size or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                link.cache_bytes -= len(link.cache.pop(path))
+                return {"ok": False, "outcome": "incomplete", "replies": log,
+                        "message": "The photo could not be verified. Refresh Photos before trying again."}
+            out["jpeg"] = base64.b64encode(data).decode()
         return out
     link.hold_live()  # the live stream stops asking for frames and resumes when the shoot is done
     try:
@@ -2734,7 +2791,7 @@ def main(argv=None) -> int:
     mode.add_argument("--real", action="store_true", help="open a real camera over USB (off by default)")
     mode.add_argument("--emu", action="store_true",
                       help="the real 2.40 firmware + a Koma module in the emulator (needs KOMA_FIRMWARE and unicorn)")
-    ap.add_argument("--module", help="--emu: the GRMOD to load (default: emulink.DEFAULT_MODULE)")
+    ap.add_argument("--module", help="--emu: the GRMOD to load (default: dist-release)")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--mock-reboot-s", type=float, default=4.0, help="mock: seconds the camera is away after poff")
     ap.add_argument("--mock-stays-off", action="store_true", help="mock: after poff the camera does not come back")

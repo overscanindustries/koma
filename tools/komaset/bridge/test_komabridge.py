@@ -2233,6 +2233,66 @@ class InfoShotTest(unittest.TestCase):
         self.assertNotIn("RIMG0004.JPG", [bytes(e)[:8].decode("latin1") for e in body.folder_entries] )
         self.assertEqual(body.lagged and body.lagged[0][1], "RIMG0004.JPG")
 
+        second = KB.tether_shoot(link, True)
+        self.assertEqual(second["photo"]["path"], "100RICOH/RIMG0005.JPG")
+        self.assertEqual(base64.b64decode(second["jpeg"]), body.card["/EXT0/DCIM/100RICOH/RIMG0005.JPG"])
+        body.tether = False
+        link.shot_timeout_s = 0.3
+        missing = KB.tether_shoot(link, True)
+        self.assertFalse(missing["ok"])
+        self.assertNotIn("jpeg", missing)
+        self.assertEqual(body.key_log.count((1, 27)), 3)
+
+    def test_hidden_existing_file_and_reconnect(self):
+        body = mockcard.MockBody(tether=True, shot_delay_s=0.05, grow_s=0)
+        body.nlst_lag_s = 1000
+        link, clock = fake_time_link(body)
+        body.clock = clock
+        KB.tether_start(link)
+        old = "/EXT0/DCIM/100RICOH/RIMG0004.JPG"
+        body.card[old] = body.card[old.replace("0004", "0001")]
+        body.next_number = 5
+        self.assertEqual(KB.tether_shoot(link, True)["photo"]["name"], "RIMG0005.JPG")
+        link._drop("new connection")
+        KB.tether_start(link)
+        body.tether = False
+        link.shot_timeout_s = 0.3
+        self.assertEqual(KB.tether_shoot(link, True)["outcome"], "no_file")
+
+    def test_card_replaced_with_same_directory_and_no_hidden_tail(self):
+        body = mockcard.MockBody(tether=True, shot_delay_s=0.05, grow_s=0)
+        body.nlst_lag_s = 1000
+        link, clock = fake_time_link(body)
+        body.clock = clock
+        KB.tether_start(link)
+        first = KB.tether_shoot(link, True)
+        path = "/EXT0/DCIM/" + first["photo"]["path"]
+        del body.card[path]
+        body.lagged.clear()
+        body.next_number = 4
+        body.sample_photos = [("other", body.card[path.replace("0004", "0001")])]
+        second = KB.tether_shoot(link, True)
+        self.assertEqual(first["photo"]["path"], second["photo"]["path"])
+        self.assertNotEqual(first["jpeg"], second["jpeg"])
+        self.assertEqual(base64.b64decode(second["jpeg"]), body.card[path])
+
+    def test_zero_length_prediction_is_not_a_new_photo(self):
+        body = mockcard.MockBody(tether=True)
+        link, clock = fake_time_link(body)
+        body.clock = clock
+        KB.tether_start(link)
+        body.card["/EXT0/DCIM/100RICOH/RIMG0004.JPG"] = b""
+        body.tether = False
+        self.assertEqual(KB.tether_shoot(link, False)["outcome"], "no_file")
+
+    def test_rollover_requires_capture_and_new_listing(self):
+        body = mockcard.MockBody(tether=True, shot_delay_s=1, grow_s=0)
+        link, clock = fake_time_link(body)
+        body.clock = clock
+        KB.tether_start(link)
+        body.folder_entries.append(mockcard._dirent("RIMG9999.JPG", 0x20, 100, "2026:01:01 00:00:00"))
+        self.assertEqual(KB.tether_shoot(link, True)["photo"]["name"], "RIMG0004.JPG")
+
     def test_no_file_polls_for_30_s_only_while_idle(self):
         body = mockcard.MockBody(tether=True)
         link, clock = fake_time_link(body)
@@ -2242,7 +2302,7 @@ class InfoShotTest(unittest.TestCase):
         start = clock.t
         self.assertEqual(KB.tether_shoot(link, False)["outcome"], "no_file")
         self.assertAlmostEqual(clock.t - start, 30.0)
-        self.assertEqual(link.session.history.count("-INFO /EXT0/DCIM/100RICOH/RIMG0004.JPG"), 15)
+        self.assertEqual(link.session.history.count("-INFO /EXT0/DCIM/100RICOH/RIMG0004.JPG"), 16)  # includes pre-press absence check
 
     def test_busy_before_listing_retry_stops_card_commands(self):
         body = mockcard.MockBody(tether=True)
@@ -2258,7 +2318,7 @@ class InfoShotTest(unittest.TestCase):
                 body.ksta_overrides["cam_state"] = 9
         link.sleep = busy_after_first_listing
         self.assertEqual(KB.tether_shoot(link, False)["outcome"], "unsettled")
-        self.assertEqual(link.session.history.count("-INFO /EXT0/DCIM/100RICOH/RIMG0004.JPG"), 1)
+        self.assertEqual(link.session.history.count("-INFO /EXT0/DCIM/100RICOH/RIMG0004.JPG"), 2)  # includes pre-press absence check
         self.assertTrue(link.shot_pending)
 
     def test_no_state_never_touches_the_card(self):
