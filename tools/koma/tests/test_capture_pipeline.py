@@ -132,3 +132,19 @@ def test_stock_base_disables_saved_effects():
             assert not shot(u, mono=0, pass_=n)
             assert not u.cc2 and not u.te
         master(u)
+
+
+def test_release_usb_protects_rollback_data():
+    import test_ksettings as usb
+
+    u = boot()
+    u.stub(usb.K.STOCK_APPLY, "apply")
+    usb._idle(u)
+    for off in (0xA13, *range(0xA18, 0xA1C)):
+        assert usb._kset(u, off, 0x5E)[0].startswith("200 ")
+        assert u.u8(usb.BLK + off) == 0x5E
+    before = u.read(usb.BLK, 4096)
+    for off in (*range(0xA14, 0xA18), *range(0xA1C, 0xA28)):
+        reply, _, _, writes = usb._kset(u, off, 0x5E)
+        assert reply == usb.K.S451_RANGE and not writes
+    assert u.read(usb.BLK, 4096) == before

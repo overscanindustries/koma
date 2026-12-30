@@ -22,9 +22,9 @@ decimal digits.
         0x8b5..0x8cf  Koma rows (linker.ROW_BYTES; MENU LAYOUT / KOMA FEATURES act at the next boot)
         0x910..0x9ff  recipe records (20 x 12 B: p0..p8, kind, 0xa5, xor)
         0xa00..0xa13  look FX table
-        0xa14..0xa1b  unused, then the ADJ. DIAL mask 0xa18..0xa1a + check 0xa1b (lookpicker.MASK)
+        0xa18..0xa1b  ADJ. DIAL mask 0xa18..0xa1a + check 0xa1b (lookpicker.MASK)
     Never: below 0x8b5 (stock bytes and the Koma header), 0x8d0..0x8ff (settings-io sub-header and its reserve),
-    0x900..0x90f (RCP6 header), 0xa1c.. (Koma 1.0's STANDARD record, MY SETTINGS slots, the checksum 0xffc).
+    0x900..0x90f (RCP6 header), 0xa14..0xa17 (1.0 STANDARD FX and reserve), 0xa1c.. (Koma 1.0's STANDARD record, MY SETTINGS slots, the checksum 0xffc).
     Live apply (option apply=on, the default): when idle (see v1.2 below; includes the monitor running, [0x1f502f] == 1;
     capture clears it before develop) and off >= 0x8c0 (recipe rows, records, FX table): $bwrecipes.on_change(val, addr) (the menu's own reconcile:
     edit rows -> record store, RECIPE row -> IMG SET base 1/3/6, SAVE TO CUSTOM / RESET), then
@@ -154,7 +154,8 @@ def ksta_decode(data: bytes) -> dict:
 
 BLOCK = 0x1B000
 BLOCK_LEN = 0x1000
-WINDOW = [(0x8B5, 0x8D0, "Koma rows"), (0x910, 0xA00, "recipe records"), (0xA00, 0xA1C, "look FX table, ADJ. DIAL mask")]
+WINDOW = [(0x8B5, 0x8D0, "Koma rows"), (0x910, 0xA00, "recipe records"), (0xA00, 0xA14, "look FX table"),
+          (0xA18, 0xA1C, "ADJ. DIAL mask")]
 APPLY_FROM = 0x8C0                               # recipe rows, records and FX table: reconcile + preview re-apply
 ROW_BASE = 0x8B0
 KGET_MAX = 0x1000
@@ -252,7 +253,7 @@ def count_table(rows) -> bytes:
 
 
 def _source(rows, apply: bool, peek=False) -> str:
-    (w0, w1, _), (w2, _, _), (_, w3, _) = WINDOW
+    (w0, w1, _), (w2, _, _), (_, w3, _), (w4, w5, _) = WINDOW
     cnt = ", ".join(str(b) for b in count_table(rows))
     masks = "".join(f"    .word {sum(1 << v for v in c):#x}\n" for c in CLASSES)
     setters = "".join(f"    .word {a | 1:#x}\n" for a in SETTERS)
@@ -411,7 +412,11 @@ ks_koma:
     movs r2, #{(w3 - w2) // 2:#x}
     lsls r2, r2, #1
     cmp r1, r2
-    bhs ks_rep                      @ outside the window
+    blo 3f                          @ records and FX are contiguous
+    subs r1, r1, r2
+    subs r1, #{w4 - w3}               @ skip 1.0 STANDARD FX and reserve (unsigned underflow rejects the gap)
+    cmp r1, #{w5 - w4}
+    bhs ks_rep                      @ outside the ADJ. mask
 3:
 {guard}
     ldr r1, ={BLOCK:#x}

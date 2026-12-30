@@ -110,7 +110,8 @@ def test_install_writes_only_the_records():
 
 EDGES = [(0x000, False), (0x8B4, False), (0x8B5, True), (0x8CF, True), (0x8D0, False), (0x8DF, False),
          (0x8E0, False), (0x8FF, False), (0x900, False), (0x90F, False), (0x910, True), (0x9FF, True), (0xA00, True),
-         (0xA13, True), (0xA14, True), (0xA18, True), (0xA1B, True), (0xA1C, False), (0xA27, False), (0xA38, False), (0xFFC, False), (0xFFF, False), (0x1000, False), (9999999, False)]
+         (0xA13, True), (0xA14, False), (0xA15, False), (0xA16, False), (0xA17, False),
+         (0xA18, True), (0xA1B, True), (0xA1C, False), (0xA27, False), (0xA38, False), (0xFFC, False), (0xFFF, False), (0x1000, False), (9999999, False)]
 
 
 def test_window_edges_accept_and_refuse_with_no_other_block_write():
