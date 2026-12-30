@@ -800,7 +800,7 @@ class Live(unittest.TestCase):
         ready = []
         sup.on_ready.append(ready.append)
         sup.start()
-        self.assertTrue(wait(sup, lambda s: s.phase == "running", 30))
+        self.assertTrue(wait(sup, lambda s: s.phase == "running" and bool(ready), 30))
         self.assertEqual(ready, ["http://localhost:9702/"])
         self.assertEqual(json.loads((sup.data / "launcher.json").read_text())["phase"], "running")
         time.sleep(1.0)  # a few polls
