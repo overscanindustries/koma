@@ -7,7 +7,7 @@ You can put Koma on the camera [from the browser](#in-the-browser), with [the ap
 You need:
 
 - an original GR DIGITAL (2005) with a fully charged battery
-- a card reader and an SD card of 2 GB or less; the camera's updater cannot read larger ones
+- a card reader and an empty, camera-formatted SD card of 2 GB or less for setup. Keep your photos on a separate card
 - Ricoh's 2.40 update, [`gr-240.exe`](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/exe/gr-240.exe), from [Ricoh's GR DIGITAL firmware page](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html). Leave it unopened. The `qrflect3` file inside it also works
 
 | File | SHA-256 |
@@ -40,7 +40,9 @@ If the camera starts Koma from `GRMOD.BIN` on a card, that copy overrides the on
 
 ### If power is lost during installation
 
-Keep the setup card. `KOMABAK.BIN` on it is the verified copy of the Koma you had before. Put the card in your computer and choose **The power went off**, or **Finish an interrupted installation** on the first install page. Setup saves the card's report and backup to your computer, prepares the card again and finishes the installation. In the app, go back and write the card again. Until then, you can copy `KOMABAK.BIN` to an empty card of 2 GB or less as `GRMOD.BIN` and start Koma from that card.
+Keep the setup card and its files. If the camera is still writing, leave the power on. Once it is off, put the card in your computer and choose **The power went off** or **Finish an interrupted installation**. Save the report and any backup to your computer. If Setup cannot match the card to this session, keep the original unchanged and follow the prompts with a separate empty card.
+
+A file named `KOMABAK.BIN` may be incomplete. Only use a backup that Setup verified. To start the previous version from that backup, copy it to a separate empty card of 2 GB or less as `GRMOD.BIN`. If Setup asks for a verified backup you don't have, stop and see [manual recovery](manual-install.md).
 
 ### Everyday cards
 

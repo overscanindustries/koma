@@ -12,7 +12,7 @@
 
 - Koma supports only the original GR DIGITAL with Ricoh firmware 2.40.
 - Setup needs an SD card of 2 GB or less.
-- Installing in the camera replaces the previous copy in two steps. A power cut between them can leave Koma missing or damaged. Running setup again finishes the installation, and you can [start Koma from `KOMABAK.BIN`](install.md#if-power-is-lost-during-installation) on the setup card.
+- Installing in the camera replaces the previous copy in two steps. A power cut between them can leave Koma missing or damaged. Keep the setup card unchanged and follow the [recovery steps](install.md#if-power-is-lost-during-installation).
 - The browser installer needs Chrome or Edge on a computer.
 
 ## Shooting
