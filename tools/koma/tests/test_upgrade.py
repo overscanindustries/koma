@@ -282,3 +282,27 @@ def test_direct_import_my_settings_by_source_layout(essential, source):
         full = boot("1.1", S.with_checksum(restart))
         assert (full.u8(B.ACT), full.u8(BASE + 0x30)) == (want, 3)
         assert full.read(M.SLOTS, 8) == expected
+
+
+@pytest.mark.parametrize("essential", [0, 1])
+@pytest.mark.parametrize("active,mode", [(0, 255), (1, 7), (STD_ID, 6)])
+def test_direct_import_repairs_invalid_mode_and_converts_legacy_standard(essential, active, mode):
+    src = boot("1.0", block(active, std=[4, 7, 4, 4, 4, 5, 3, 3, 4]))
+    donor = bytearray(src.card["PARAM.CUR"])
+    donor[0x30] = mode
+    donor[0xA38:0xA40] = bytes.fromhex("01fe034b 02fd034b")
+    image = S.with_checksum(donor)
+    target = block(2, feat=essential)
+    model = S.merge(target, image)
+    assert model[0xA38:0xA40] == bytes(8)
+    if active == STD_ID:
+        assert (model[0x8C0], model[0x30]) == (0, 1)
+    dest = boot("1.1", target, {"PARAM.DAT": image})
+    assert dest.card["PARAM.OK"] == S.OK_TEXT
+    current = bytearray(dest.card["PARAM.CUR"])
+    assert current[0xA38:0xA40] == bytes(8)
+    assert at(dest, *STANDARD) == at(src, *STANDARD)
+    assert (current[0x8C0], current[0x30]) == ((1, 1 if essential else 3) if active == 1 else (0, 1))
+    current[0x8BC] = 0
+    full = boot("1.1", S.with_checksum(current))
+    assert (full.u8(B.ACT), full.u8(BASE + 0x30)) == ((1, 3) if active == 1 else (0, 1))

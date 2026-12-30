@@ -93,6 +93,14 @@ def merge(running: bytes, file: bytes) -> bytes:
     for o in range(limit):
         if not mask[o >> 3] >> (o & 7) & 1:
             out[o] = file[o]
+    src = file[TAG_OFF:TAG_OFF + TAG_LEN]
+    if (limit == CK_OFF and file[KSIO_OFF:KSIO_OFF + 4] == b"KSIO"
+            and file[0x900:0x904] == b"RCP6" and src[:3].isdigit() and src[3:] == b"K1.0"):
+        from . import bwrecipes as B, mysettings
+        slots = mysettings.SLOTS - BASE
+        out[slots:slots + 8] = bytes(8)
+        if out[B.ACT - BASE] == 21:
+            out[B.ACT - BASE], out[0x30] = 0, 1
     return bytes(out)
 
 
@@ -231,6 +239,16 @@ import_layout:
     adds r1, r1, r0
     str r2, [r1]
     str r2, [r1, #4]
+    @ 1.0 editable STANDARD is plain NORMAL in 1.1. Retain its
+    @ original record and FX for downgrade, as desktop conversion does.
+    ldr r1, ={B.ACT - BASE}
+    ldrb r3, [r0, r1]
+    cmp r3, #21
+    bne 8f
+    strb r2, [r0, r1]
+    movs r1, #0x30
+    movs r2, #1
+    strb r2, [r0, r1]
 8:  movs r0, #1
     bx lr
 9:  movs r0, #0
@@ -242,10 +260,12 @@ import_layout:
     ldr r0, ={B.ACT}
     ldrb r1, [r0]
     ldr r0, ={BASE + 0x30}
-    ldrb r0, [r0]
-    cmp r0, #6
+    ldrb r2, [r0]
+    cmp r2, #6
     bls 3f
-    movs r1, #255              @ malformed mode: let sync derive the base
+    movs r2, #1                @ NORMAL for ACT=0 or while ESSENTIAL skips sync
+    strb r2, [r0]
+    movs r1, #255              @ FULL derives the active look's base
 3:  ldr r0, ={B.ST}
     strb r1, [r0, #6]
     ldr r0, =$koma.ess
@@ -400,8 +420,9 @@ p1_tnext:
     bl s_read
     cmp r0, #0
     beq p1_eof
-    bgt p1_size
-    b p1_read_failed
+    blt 1f
+    b p1_size
+1:  b p1_read_failed
 p1_eof:
     ldr r0, [sp, #0]
     bl s_close
