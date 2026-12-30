@@ -2259,6 +2259,18 @@ class InfoShotTest(unittest.TestCase):
         link.shot_timeout_s = 0.3
         self.assertEqual(KB.tether_shoot(link, True)["outcome"], "no_file")
 
+    def test_delayed_non_target_listing_cannot_replace_a_predicted_shot(self):
+        body = mockcard.MockBody(tether=True, shot_delay_s=1, grow_s=0)
+        link, clock = fake_time_link(body)
+        body.clock = clock
+        body.nlst_lag_s = 1000
+        KB.tether_start(link)
+        body.folder_entries[:] = [e for e in body.folder_entries if not e.startswith(b"RIMG0002")]
+        body.lagged.append((clock.t + 0.5, "RIMG0002.JPG", "2026:01:01 00:00:00"))
+        shot = KB.tether_shoot(link, True)
+        self.assertEqual(shot["photo"]["name"], "RIMG0004.JPG")
+        self.assertEqual(base64.b64decode(shot["jpeg"]), body.card["/EXT0/DCIM/100RICOH/RIMG0004.JPG"])
+
     def test_card_replaced_with_same_directory_and_no_hidden_tail(self):
         body = mockcard.MockBody(tether=True, shot_delay_s=0.05, grow_s=0)
         body.nlst_lag_s = 1000
@@ -2291,7 +2303,14 @@ class InfoShotTest(unittest.TestCase):
         body.clock = clock
         KB.tether_start(link)
         body.folder_entries.append(mockcard._dirent("RIMG9999.JPG", 0x20, 100, "2026:01:01 00:00:00"))
-        self.assertEqual(KB.tether_shoot(link, True)["photo"]["name"], "RIMG0004.JPG")
+        # An older number in the same folder is not evidence of rollover.
+        self.assertEqual(KB.tether_shoot(link, False)["outcome"], "no_file")
+        original = KB.dcim_jpegs
+        def next_folder(session):
+            return [("101RICOH" if e.name == "RIMG0005.JPG" else f, e) for f, e in original(session)]
+        KB.dcim_jpegs = next_folder
+        self.addCleanup(setattr, KB, "dcim_jpegs", original)
+        self.assertEqual(KB.tether_shoot(link, False)["photo"]["path"], "101RICOH/RIMG0005.JPG")
 
     def test_no_file_polls_for_30_s_only_while_idle(self):
         body = mockcard.MockBody(tether=True)

@@ -1484,11 +1484,13 @@ def tether_shoot(link: Link, fetch: bool, *, cancel: threading.Event | None = No
             return unsettled
         while True:
             new = [(f, e) for f, e in dcim_jpegs(s) if (f, e.name) not in before]
-            # A delayed entry alone cannot confirm a press. For rollover or a different filename
-            # require a capture transition and exactly one new path.
-            expected = [(f, e) for f, e in new if (f, e.name) == predicted]
-            if expected or not captured.is_set() or len(new) != 1:
-                new = expected
+            # A delayed entry alone cannot confirm a press. When we know the next name,
+            # never substitute another listing for it. Without a prediction only accept
+            # the first shot in a new folder after observing the capture transition.
+            if predicted:
+                new = [(f, e) for f, e in new if (f, e.name) == predicted]
+            elif not captured.is_set() or len(new) != 1 or (before and new[0][0] <= max(before)[0]):
+                new = []
             if not new and predicted:  # -NLST can lag the file within one USB session: ask for the next name directly
                 size = info_size(s, predicted[0], predicted[1])
                 if size is not None:
