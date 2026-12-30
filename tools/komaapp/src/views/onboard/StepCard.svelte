@@ -36,6 +36,16 @@
   let stock = $state('');                         // '' | 'checking' | 'bad'
   let t0 = $state(0);
   let folder = $state();
+  // Browser folder pickers each require their own user gesture.
+  let backupPicker = $state(null);
+  function chooseBackup() {
+    return new Promise((resolve, reject) => {
+      backupPicker = () => {
+        backupPicker = null;
+        window.showDirectoryPicker({id: 'koma-backups', mode: 'readwrite', startIn: 'documents'}).then(resolve, reject);
+      };
+    });
+  }
   let ricoh = $state();
 
   onMount(load);
@@ -64,7 +74,7 @@
   }
   async function job() {
     try { return await cardJob(mode, trip); }
-    catch (e) { fail('prep', {why: 'fetch', detail: e.message}); return null; }
+    catch (e) { fail('prep', {why: e.why || 'fetch', detail: e.message}); return null; }
   }
   async function pick() {
     let dir;
@@ -74,7 +84,7 @@
     const j = await job();
     if (!j) return;
     try {
-      const res = await writeCard(dir, j, p => { phase = p; t0 = Date.now(); });
+      const res = await writeCard(dir, {...j, chooseBackup}, p => { phase = p; t0 = Date.now(); });
       done(res, dir.name);
     } catch (e) { fail(e.stage === 'card' || e.stage === 'check' ? 'card' : e.stage === 'verify' ? 'verify' : 'write', e); }
   }
@@ -133,6 +143,7 @@
     {label: W.card.rows.stays, value: W.card.stays},
   ]);
   const failText = $derived.by(() => {
+    if (why === 'unsafe' && detail) return detail;
     if (why === 'still') return (fsRoute ? W.card.whyNot.still : W.card.stillCheck)(names);
     const t = W.card.whyNot[why] || W.card.whyNot.write;
     return typeof t === 'function' ? t(names) : t;
@@ -144,7 +155,7 @@
   // before any SDHC card is mounted, so a GRMOD.BIN (Koma's, or the /IROM installer) on a larger card is never read
   // (docs/how-it-works.md, HW on 64 GB cards).
   const lines = $derived(mode === 'none' ? [] : needsStock ? [W.card.stockLine]
-    : [...(trip === 3 ? W.oncamera.card3.lines : trip === 2 ? W.oncamera.card.lines : W.card.lines),
+    : [...(irom ? ['Use a separate empty card of 2 GB or less. For an interrupted setup, choose the original card and then a backup folder on your computer.'] : trip === 3 ? W.oncamera.card3.lines : trip === 2 ? W.oncamera.card.lines : W.card.lines),
       ...(!fsRoute && phase === 'saved' ? [W.card.checkLine] : [])]);
   const busy = $derived(phase === 'prep' || phase === 'write' || phase === 'verify');
   const record = $derived(st[rec]);
@@ -153,12 +164,11 @@
     record ? 'Card folder: ' + (record.folder || '--') : '',
     ...(record ? record.files.map(f => f.name + ': ' + f.bytes + ' bytes, SHA-256 ' + f.sha.slice(0, 8) + ', read back') : []),
     record && record.removed.length ? 'Removed: ' + record.removed.join(', ') : '',
-    trip === 3 ? 'Reads IROMINST.TXT (the installer’s record: result=installed, recovered or same, the copy valid with Koma ' + version + '’s size and checksum, end=1); removes KOMAPKG.BIN, and GRMOD.BIN if it is still there.'
-      : irom ? 'Writes GRMOD.BIN (the installer, which runs once) and KOMAPKG.BIN (Koma ' + version + ')' + (mode === 'install' ? '; removes QRFLECT3' : '') + ', and an old IROMINST.TXT, KOMALOG.TXT, KOMARM.TXT and KOMALS.TXT. Saves IROMINST.TXT and KOMABAK.BIN to this computer first; a KOMABAK.BIN that is not a complete earlier release becomes KOMABAK.OLD.'
-      : mode === 'install' && trip === 1 ? 'Writes QRFLECT3 (the Koma 1.0 firmware: SD/SDHC driver and /IROM fallback, tag 240K1.0, built here from Ricoh’s file), alone on the card; removes an old GRMOD.BIN, so the first start after the update runs the firmware by itself.'
-      : mode === 'install' ? 'Writes GRMOD.BIN (Koma ' + version + '); removes QRFLECT3 and KOMALOG.TXT, so the log after the restart is new.'
-      : mode === 'update' ? 'Writes GRMOD.BIN (Koma ' + version + '); removes KOMALOG.TXT, so the log after the restart is new.'
-      : mode === 'official' ? 'Writes QRFLECT3 (Ricoh 2.40); removes GRMOD.BIN, KOMALOG.TXT and PARAM.CUR (backed up first).' : '',
+    trip === 3 ? 'Checks KOMAID.TXT, KOMAPKG.BIN, the installation report and any backup. The installer must be gone. Automatic cleanup removes only the verified package.'
+      : irom ? 'Use a separate empty card. Setup checks the marker and package before writing the installer last. For recovery, save any old report and backup in a computer folder when prompted.'
+      : mode === 'install' && trip === 1 ? 'Use a separate empty card. Writes the Koma firmware as QRFLECT3.'
+      : mode === 'install' ? 'Writes GRMOD.BIN and removes the verified firmware file.'
+      : 'Use a separate clean card or choose a backup folder on the computer to preserve files being replaced.',
     needsStock ? 'Ricoh’s file: gr-240.exe from Ricoh’s GR DIGITAL 2.40 update, or the qrflect3 inside it.' : '',
     trip === 1 && st.backup && st.backup.b64 ? 'Backup: ' + st.backup.name : '',
     detail,
@@ -201,6 +211,8 @@
     <BackAction onclick={back} disabled={busy} />
     {#if mode === 'none' || phase === 'ready'}
       <button class="btn primary" type="button" onclick={onnext} data-testid="setup-next">{W.next}</button>
+    {:else if backupPicker}
+      <button class="btn primary" type="button" onclick={backupPicker} data-testid="setup-backup-folder">Choose backup folder on computer</button>
     {:else if needsStock}
       <button class="btn primary" class:onb-wait={stock === 'checking'} type="button" onclick={() => ricoh.click()}
         disabled={stock === 'checking'} data-testid="setup-stock">{W.card.stockChoose}</button>

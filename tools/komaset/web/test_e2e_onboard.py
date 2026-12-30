@@ -36,6 +36,7 @@ import komabridge as KB  # noqa: E402
 import komainstall as KI  # noqa: E402
 if os.environ.get("KOMA_APP_DIST"):
     KB.APP_DIST = Path(os.environ["KOMA_APP_DIST"])
+import flasher_fixture  # noqa: E402
 import onboard_fixtures as F  # noqa: E402
 from mockcard import MockBody  # noqa: E402
 
@@ -156,7 +157,7 @@ class OnboardE2E(unittest.TestCase):
         if no_fsa:   # a browser without the File System Access API (Safari, Firefox)
             ctx.add_init_script("delete window.showDirectoryPicker;")
         if setup is not None:
-            ctx.add_init_script(f"localStorage.setItem('koma.setup', {json.dumps(json.dumps(setup))});")
+            ctx.add_init_script(f"if (!localStorage.getItem('koma.setup')) localStorage.setItem('koma.setup', {json.dumps(json.dumps(setup))});")
         if card is not None:
             ctx.add_init_script(F.card_picker_script(card))
         pg = ctx.new_page()
@@ -202,6 +203,10 @@ class OnboardE2E(unittest.TestCase):
     def choose_card(self, pg):
         self.wait(pg, "() => { const b = document.querySelector('[data-testid=setup-choose]'); return b && !b.disabled; }", 20, "the files ready")
         pg.click("[data-testid=setup-choose]")
+        self.wait(pg, """() => document.querySelector('[data-testid=setup-backup-folder]') ||
+                  /The card is ready/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')""")
+        if pg.is_visible("[data-testid=setup-backup-folder]"):
+            pg.click("[data-testid=setup-backup-folder]")
         self.wait(pg, "() => /The card is ready/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 30, "read back")
 
     def walk_presses(self, pg, official=False):
@@ -411,6 +416,7 @@ class OnboardE2E(unittest.TestCase):
         self.assertEqual(Path(dl.value.path()).read_bytes(), br.body.card["/EXT0/PARAM.CUR"])   # the backup is PARAM.CUR
         self.step(pg, "card")
         self.assertEqual(pg.inner_text("[data-testid=step-index]").strip(), "1 / 4")
+        self.put_on_card(pg, "GRMOD.BIN", self.old_package())
         self.choose_card(pg)
         card = self.card(pg)
         self.assertEqual(card["GRMOD.BIN"], PACKAGE_SHA)
@@ -430,13 +436,16 @@ class OnboardE2E(unittest.TestCase):
         self.wait(pg, "() => location.hash === '#/shoot'", 15)
         self.assertEqual(br.body.poff_count, 0)
 
+    def old_package(self):
+        return KI._loader().apply_delta(KI._stock()[0], (KI.MANIFEST.parent / "koma-1.0.0.grmod.delta").read_bytes())
+
     def put_on_card(self, pg, name, text):
         """The camera writes a file to the card (here: the /IROM installer's record)."""
         pg.evaluate("""async ([name, text]) => {
           const card = await window.__cardReady;
           const w = await (await card.getFileHandle(name, {create: true})).createWritable();
-          await w.write(text); await w.close();
-        }""", [name, text])
+          await w.write(Array.isArray(text) ? new Uint8Array(text) : text); await w.close();
+        }""", [name, list(text) if isinstance(text, bytes) else text])
 
     @unittest.skipUnless(STOCK_OK, NO_STOCK)
     def test_koma_10_takes_the_11_package_without_a_firmware_update(self):
@@ -452,6 +461,7 @@ class OnboardE2E(unittest.TestCase):
             with pg.expect_download():
                 pg.click("[data-testid=update-install]")
             self.step(pg, "card")
+            self.put_on_card(pg, "GRMOD.BIN", self.old_package())
             self.choose_card(pg)
             card = self.card(pg)
             self.assertEqual(card["GRMOD.BIN"], PACKAGE_SHA)
@@ -470,7 +480,7 @@ class OnboardE2E(unittest.TestCase):
         """Where Koma goes: In the camera. The installer as GRMOD.BIN and the package as KOMAPKG.BIN; one start; then
         the installer's record is read and the setup files come off the card."""
         br = self.bridge(F.koma_body(F.OLDER_BUILD))
-        pg = self.page(br, "#/settings/update", card={"GRMOD.BIN": "old module", "KOMALS.TXT": "", "IROMINST.TXT": "old"},
+        pg = self.page(br, "#/settings/update", card={},
                        setup={"v": 1, "seen": True, "active": False, "done": True})
         self.wait(pg, "() => !!document.querySelector('[data-testid=update-install]')", 30, "Update Koma")
         with pg.expect_download():
@@ -501,8 +511,7 @@ class OnboardE2E(unittest.TestCase):
         size = KI.PACKAGE_BYTES
         package = json.loads(KB_get(br, "/install"))["package"]
         def record(result, size=size, sum_=package["sum"]):
-            return (f"koma=once\nversion=1\nmode=install\nsrc_valid=1\ncopy_rc=0\ndst_size={size}\ndst_sum={sum_}\n"
-                    f"dst_valid=1\nresult={result}\nirom=GRMOD.BIN size={size}\nend=1\n")
+            return flasher_fixture.report("install", result, {"bytes": size, "sum": sum_})
         for text, says in ((record("restored"), "put your previous Koma back"), (record("unknown_prior"), "cannot identify"),
                            (record("backup_fail"), "could not use KOMABAK.BIN"), (record("verify_fail"), "no usable copy"),
                            (record("installed", sum_="0x00000000"), "did not copy Koma"),
@@ -511,6 +520,18 @@ class OnboardE2E(unittest.TestCase):
             pg.click("[data-testid=setup-choose]")
             self.wait(pg, f"() => /{says}/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 20)
             self.assertIn("KOMAPKG.BIN", self.card(pg))
+        self.put_on_card(pg, "IROMINST.TXT", record("recovered"))
+        # Successful installation must have retired its executable.
+        self.put_on_card(pg, "GRMOD.BIN", "my unrelated module")
+        before = self.card(pg)
+        pg.click("[data-testid=setup-choose]")
+        self.wait(pg, "() => /still present/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')")
+        self.assertEqual(self.card(pg), before)
+        pg.evaluate("async () => (await __cardReady).removeEntry('GRMOD.BIN')")
+        self.put_on_card(pg, "IROMINST.TXT", flasher_fixture.report("install", "installed", package, KI._release["previous"][-1]))
+        pg.click("[data-testid=setup-choose]")
+        self.wait(pg, "() => /backup is missing/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')")
+        self.assertIn("KOMAPKG.BIN", self.card(pg))
         self.put_on_card(pg, "IROMINST.TXT", record("recovered"))
         pg.click("[data-testid=setup-choose]")
         self.wait(pg, "() => /Koma is in the camera/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')", 20)
@@ -529,35 +550,51 @@ class OnboardE2E(unittest.TestCase):
 
     @unittest.skipUnless(STOCK_OK, NO_STOCK)
     def test_an_interrupted_internal_installation_is_written_again(self):
-        """A complete backup of an earlier release stays on the card and is copied to the computer. Any other backup, and
-        one the installer refused, is kept under another name. The old report goes."""
-        old = KI._loader().apply_delta(KI._stock()[0], (KI.MANIFEST.parent / "koma-1.0.0.grmod.delta").read_bytes())
-        for backup, report, kept in ((old, "koma=once\n", True), (old, "result=backup_fail\nend=1\n", False),
+        """A matched retry exports its report and backup, then writes the installer last."""
+        old = self.old_package()
+        for backup, report, kept in ((old, "koma=once\n", True), (old, "koma=once\nresult=backup_fail\nend=1\n", False),
                                      (old[:9000], "", False)):
             br = self.bridge(F.koma_body(F.OLDER_BUILD))
-            pg = self.page(br, "#/settings/update", card={"KOMAPKG.BIN": "cut short"}, setup={"v": 1, "seen": True, "active": False, "done": True})
-            self.wait(pg, "() => !!document.querySelector('[data-testid=update-install]')", 30, "Update Koma")
-            with pg.expect_download():
-                pg.click("[data-testid=update-install]")
+            pg = self.page(br, "#/setup", card={}, setup=setup_state(plan="update", mode="update", where="irom"))
             self.step(pg, "card")
-            pg.check("[data-k=where-irom]", force=True)
-            pg.evaluate("""async ([bytes, text]) => {
-                const dir = await window.__cardReady;
-                for (const [name, data] of [["KOMABAK.BIN", new Uint8Array(bytes)], ["IROMINST.TXT", text]]) {
-                    const w = await (await dir.getFileHandle(name, {create: true})).createWritable();
-                    await w.write(data); await w.close();
-                }
-            }""", [list(backup), report])
-            saved = []
-            pg.on("download", lambda d: saved.append((d.suggested_filename, d.path().read_bytes())))
             self.choose_card(pg)
-            pg.wait_for_timeout(300)
+            pg.evaluate("async () => (await __cardReady).removeEntry('GRMOD.BIN')")
+            self.put_on_card(pg, "KOMABAK.BIN", backup)
+            self.put_on_card(pg, "IROMINST.TXT", report)
+            # Simulate resuming a write whose final UI acknowledgement was interrupted.
+            pg.evaluate("""() => {
+                const state=JSON.parse(localStorage.getItem('koma.setup'));
+                state.card=null;
+                localStorage.setItem('koma.setup', JSON.stringify(state));
+            }""")
+            pg.reload()
+            self.choose_card(pg)
             card = self.card(pg)
             digest = hashlib.sha256(backup).hexdigest()
-            self.assertEqual((card.get("KOMABAK.BIN"), "KOMABAK.OLD" in card), (digest if kept else None, not kept))
+            self.assertEqual(card.get("KOMABAK.BIN"), digest if kept else None)
             self.assertEqual((card["GRMOD.BIN"], card["KOMAPKG.BIN"]), (KI.INSTALLER_SHA256, PACKAGE_SHA))
             self.assertNotIn("IROMINST.TXT", card)
-            self.assertIn(("KOMABAK.BIN", backup), saved)
+            self.assertEqual(pg.evaluate("""async () => {
+                const dest = await (await navigator.storage.getDirectory()).getDirectoryHandle('backups');
+                for await (const sub of dest.values()) {
+                    const data = await (await sub.getFileHandle('KOMABAK.BIN')).getFile();
+                    return Array.from(new Uint8Array(await data.arrayBuffer()));
+                }
+            }"""), list(backup))
+
+    @unittest.skipUnless(STOCK_OK, NO_STOCK)
+    def test_unrelated_card_cannot_be_cleaned_or_retried(self):
+        for step, sub in ((1, 1), (0, 0)):
+            br = self.bridge(F.koma_body(F.OLDER_BUILD))
+            stale = flasher_fixture.report("install", "same", KI._release["package"], KI._release["package"])
+            st = setup_state(plan="update", step=step, sub=sub, mode="update", where="irom",
+                             service={"identity": f"update/{PACKAGE_SHA}/{KI.INSTALLER_SHA256}", "id": "expected"})
+            pg = self.page(br, "#/setup", card={"GRMOD.BIN": "unrelated", "IROMINST.TXT": stale}, setup=st)
+            self.step(pg, "install-1" if step else "card")
+            before = self.card(pg)
+            pg.click("[data-testid=setup-choose]")
+            self.wait(pg, "() => /another setup/.test(document.querySelector('[data-testid=card-status]')?.innerText || '')")
+            self.assertEqual(self.card(pg), before)
 
     def test_update_koma_offers_the_release_over_an_earlier_build(self):
         """A camera whose tag names an earlier (pre-1.0) build (240K2, the SDHC Koma firmware) is offered
@@ -628,6 +665,7 @@ class OnboardE2E(unittest.TestCase):
         with pg.expect_download():
             pg.click("[data-testid=update-official]")
         self.step(pg, "card")
+        self.put_on_card(pg, "GRMOD.BIN", self.old_package())
         self.choose_card(pg)
         card = self.card(pg)
         self.assertEqual(card["QRFLECT3"], KI._loader().STOCK_SHA256)    # Ricoh's own 2.40 file

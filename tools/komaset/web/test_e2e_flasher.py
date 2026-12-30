@@ -350,6 +350,150 @@ class Flasher(unittest.TestCase):
         pg.set_input_files("#installSource", STOCK)
         pg.wait_for_selector("#retrySame")
 
+    def start_update(self, pg):
+        pg.click("#existing")
+        self.photo(pg, "#installPhoto", b"240K1.0")
+        pg.click("#installSkip")
+        pg.set_input_files("#installSource", STOCK)
+        pg.click("#prepareService")
+        pg.wait_for_selector("#serviceRan")
+
+    def test_card_writer_matches_app(self):
+        helper = Path(__file__).resolve().parents[2] / "komaapp/src/lib/serviceCard.js"
+        self.assertIn(helper.read_text().split("export ", 1)[1], self.file.read_text())
+
+    @needs_stock
+    def test_retry_protects_shooting_card(self):
+        pg = self.site("#install")
+        self.card(pg)
+        self.interrupted(pg)
+        for name in ("GRMOD.BIN", "PARAM.CUR", "KOMALOG.TXT"):
+            self.write(pg, name, "standalone camera file")
+        before = self.on_sd(pg)
+        self.rejected(pg, "#retrySame")
+        self.assertEqual(self.on_sd(pg), before)
+        self.assertFalse(pg.is_visible("#retryPrepare"))
+        pg.evaluate("""async () => {
+            const dcim=await sd.getDirectoryHandle('DCIM');
+            const folder=await dcim.getDirectoryHandle('100RICOH',{create:true});
+            await folder.getFileHandle('RIMG0001.JPG',{create:true});
+        }""")
+        self.rejected(pg, "#retrySame")
+        self.assertEqual(self.on_sd(pg), before)
+
+    @needs_stock
+    def test_earlier_session_only_exports_files_and_uses_a_clean_card(self):
+        pg = self.site("#install")
+        self.card(pg)
+        old = self.previous(pg)
+        self.write(pg, "KOMAID.TXT", "another session")
+        self.write(pg, "KOMABAK.BIN", old)
+        self.write(pg, "IROMINST.TXT", "koma=once")
+        self.write(pg, "KOMAPKG.BIN", "partial")
+        before = self.on_sd(pg)
+        self.interrupted(pg)
+        pg.click("#retrySame")
+        pg.click("#retrySaved")
+        self.rejected(pg, "#retryPrepare")
+        self.assertEqual(self.on_sd(pg), before)
+        self.assertEqual(self.on_pc(pg)["KOMABAK.BIN"], before["KOMABAK.BIN"])
+        pg.evaluate("""async () => {
+            const root=await navigator.storage.getDirectory();
+            window.sd=await root.getDirectoryHandle('other',{create:true});
+            await sd.getDirectoryHandle('DCIM',{create:true});
+        }""")
+        self.watch(pg)
+        pg.click("#retryPrepare")
+        self.prepared(pg, old)
+
+    @needs_stock
+    def test_card_changes_before_retry(self):
+        for name, replacement in (("KOMAPKG.BIN", None), ("GRMOD.BIN", "unrelated"), ("PARAM.OK", "new"),
+                                  ("KOMAID.TXT", "swapped"), ("grmod.bin", "ambiguous"), ("KOMABAK.BIN", None)):
+            with self.subTest(name=name):
+                pg = self.site("#install")
+                self.card(pg)
+                self.start_update(pg)
+                self.write(pg, "KOMABAK.BIN", self.previous(pg))
+                pg.click("#powerLost")
+                pg.click("#retrySame")
+                pg.click("#retrySaved")
+                pg.wait_for_selector("#retryPrepare")
+                if replacement is None:
+                    self.remove(pg, name)
+                else:
+                    self.write(pg, name, replacement)
+                before = self.on_sd(pg)
+                self.rejected(pg, "#retryPrepare")
+                self.assertEqual(before, self.on_sd(pg))
+
+    @needs_stock
+    def test_failed_card_writes_never_arm_before_verified_payload(self):
+        for cut in ("KOMAID.TXT", "KOMAPKG.BIN", "GRMOD.BIN"):
+            with self.subTest(cut=cut):
+                pg = self.site("#install")
+                self.card(pg)
+                pg.click("#existing")
+                self.photo(pg, "#installPhoto", b"240K1.0")
+                pg.click("#installSkip")
+                pg.set_input_files("#installSource", STOCK)
+                pg.evaluate("""cut => {
+                    const f = FileSystemFileHandle.prototype, open = f.createWritable;
+                    f.createWritable = async function(...a) {
+                        const stream = await open.apply(this,a);
+                        if(this.name === cut) stream.write = async () => { throw new DOMException('full','QuotaExceededError'); };
+                        return stream;
+                    };
+                }""", cut)
+                self.rejected(pg, "#prepareService")
+                self.assertFalse(pg.is_visible("#serviceRan"))
+                card = self.on_sd(pg)
+                if cut != "GRMOD.BIN":
+                    self.assertNotIn("GRMOD.BIN", card)
+                else:
+                    self.assertEqual(card["KOMAPKG.BIN"], self.data["package"]["sha256"])
+                    self.assertEqual(card["GRMOD.BIN"], hashlib.sha256(b"").hexdigest())
+                pg.context.close()
+                self.contexts.pop()
+
+    @needs_stock
+    def test_retry_disconnect_and_backup_failure(self):
+        for cut in ("backup", "GRMOD.BIN", "IROMINST.TXT", "KOMABAK.BIN"):
+            with self.subTest(cut=cut):
+                pg = self.site("#install")
+                self.card(pg)
+                self.start_update(pg)
+                self.write(pg, "IROMINST.TXT", "koma=once\nversion=1\nresult=backup_fail\nend=1\n")
+                self.write(pg, "KOMABAK.BIN", "partial")
+                before = self.on_sd(pg)
+                pg.click("#powerLost")
+                pg.click("#retrySame")
+                if cut == "backup":
+                    pg.evaluate("""() => {
+                        FileSystemFileHandle.prototype.createWritable = async () => { throw new DOMException('full','QuotaExceededError'); };
+                    }""")
+                    self.rejected(pg, "#retrySaved")
+                    self.assertEqual(before, self.on_sd(pg))
+                    self.assertFalse(pg.is_visible("#retryPrepare"))
+                else:
+                    pg.click("#retrySaved")
+                    pg.wait_for_selector("#retryPrepare")
+                    pg.evaluate("""cut => {
+                        const d = FileSystemDirectoryHandle.prototype, unlink = d.removeEntry;
+                        d.removeEntry = async function(name, ...args) {
+                            await unlink.call(this,name,...args);
+                            if(name===cut) throw new DOMException('disconnected','InvalidStateError');
+                        };
+                    }""", cut)
+                    self.rejected(pg, "#retryPrepare")
+                    after = self.on_sd(pg)
+                    self.assertNotIn("GRMOD.BIN", after)
+                    self.assertEqual(after["KOMAPKG.BIN"], before["KOMAPKG.BIN"])
+                    self.assertEqual(self.on_pc(pg)["KOMABAK.BIN"], before["KOMABAK.BIN"])
+                    self.assertFalse(pg.is_visible("#serviceRan"))
+                pg.context.close()
+                self.contexts.pop()
+
     def prepared(self, pg, backup: bytes | None):
         """The card as the installer needs it: these files and no others, GRMOD.BIN written last."""
         pg.wait_for_selector("#serviceRan")
@@ -389,20 +533,20 @@ class Flasher(unittest.TestCase):
                 self.card(pg)
                 old = self.previous(pg)
                 module = loader.apply_delta(STOCK.read_bytes(), bundle.read(bundle.load()["package"]))
+                self.start_update(pg)
+                self.remove(pg, "GRMOD.BIN")
                 self.write(pg, "KOMAPKG.BIN", module if package else module[:5000])
                 self.write(pg, "KOMABAK.BIN", old)
-                self.write(pg, "KOMAID.TXT", "an earlier session")
-                self.write(pg, "KOMALS.TXT", "")
                 self.write(pg, "KOMALOG.TXT", "log")
                 if report is not None:
                     self.write(pg, "IROMINST.TXT", report)
-                self.interrupted(pg)
+                pg.click("#powerLost")
                 self.watch(pg)
                 pg.click("#retrySame")
                 pg.click("#retrySaved")
                 pg.wait_for_selector("#retryPrepare")
                 self.assertEqual(self.on_pc(pg)["KOMABAK.BIN"], hashlib.sha256(old).hexdigest())
-                self.assertEqual("IROMINST.TXT" in self.on_pc(pg), bool(report))
+                self.assertEqual("IROMINST.TXT" in self.on_pc(pg), report is not None)
                 pg.click("#retryPrepare")
                 pg.wait_for_selector("#serviceRan")
                 self.assertIn("KOMALOG.TXT", self.on_sd(pg))
@@ -418,9 +562,9 @@ class Flasher(unittest.TestCase):
         """GRMOD.BIN is still there: nothing inside the camera changed, so the partial backup just comes off."""
         pg = self.site("#install")
         self.card(pg)
+        self.start_update(pg)
         self.write(pg, "KOMABAK.BIN", "half")
-        self.write(pg, "GRMOD.BIN", "installer")
-        self.interrupted(pg)
+        pg.click("#powerLost")
         self.watch(pg)
         pg.click("#retrySame")
         pg.click("#retrySaved")
@@ -436,8 +580,10 @@ class Flasher(unittest.TestCase):
         pg = self.site("#install")
         self.card(pg)
         old = self.previous(pg)
+        self.start_update(pg)
+        self.remove(pg, "GRMOD.BIN")
         self.write(pg, "KOMABAK.BIN", "half")
-        self.interrupted(pg)
+        pg.click("#powerLost")
         self.watch(pg)
         pg.click("#retrySame")
         pg.click("#retrySaved")

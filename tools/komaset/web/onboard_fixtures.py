@@ -105,7 +105,7 @@ def card_picker_script(root_files: dict | None = None, folder: str = "card") -> 
   if (!/^https?:$/.test(location.protocol) || !navigator.storage || !navigator.storage.getDirectory) return;
   const ready = (async () => {{
     const root = await navigator.storage.getDirectory();
-    try {{ await root.removeEntry({json.dumps(folder)}, {{recursive: true}}); }} catch (e) {{}}
+    try {{ return await root.getDirectoryHandle({json.dumps(folder)}); }} catch (e) {{ if (e.name !== "NotFoundError") throw e; }}
     const card = await root.getDirectoryHandle({json.dumps(folder)}, {{create: true}});
     const dcim = await card.getDirectoryHandle('DCIM', {{create: true}});
     await dcim.getDirectoryHandle('100RICOH', {{create: true}});
@@ -117,7 +117,8 @@ def card_picker_script(root_files: dict | None = None, folder: str = "card") -> 
     return card;
   }})();
   window.__cardReady = ready;
-  window.showDirectoryPicker = async () => ready;
+  window.showDirectoryPicker = async opts => opts.id === 'koma-backups'
+    ? (await navigator.storage.getDirectory()).getDirectoryHandle('backups', {{create: true}}) : ready;
 }})();
 """
 

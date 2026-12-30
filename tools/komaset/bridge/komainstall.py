@@ -197,6 +197,7 @@ def installer_info() -> dict | None:
     return {"route": INSTALLER_ROUTE, "name": INSTALLER_NAME, "bytes": INSTALLER_BYTES, "published_sha256": INSTALLER_SHA256,
             "delta_sha256": hashlib.sha256(INSTALLER_DELTA.read_bytes()).hexdigest(),
             "delta_published_sha256": INSTALLER_DELTA_SHA256,
+            "previous_packages": _release["previous"],
             "previous": [p["sha256"] for p in _release["previous"]]}
 
 

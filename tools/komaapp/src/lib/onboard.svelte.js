@@ -57,7 +57,7 @@ export const flashMinMs = () => 1000 * ((typeof window !== 'undefined' && window
 function fresh(plan) {
   return {v: 1, seen: true, active: true, done: false, plan, step: 0, sub: 0, mode: plan === 'official' ? 'official' : null,
     cam: null, pkg: null, backup: null, card: null, card2: null, card3: null, where: 'card', flashFrom: 0, waitFrom: 0,
-    confirmed: null, look: null, before: null, stopped: false};
+    service: null, confirmed: null, look: null, before: null, stopped: false};
 }
 
 function load() {
@@ -364,12 +364,17 @@ export async function installerFile() {
 
 // The installer's log (IROMINST.TXT, 'key=value' lines): null when /IROM holds this package (result installed,
 // recovered or same, the copy valid with this package's size and checksum, end=1), else why not.
-export function iromVerdict(text, size, sum) {
+export function iromVerdict(text, size, sum, previous, backup) {
   if (text === null || text === undefined) return 'irom-none';
-  const kv = {};
-  for (const line of String(text).split(/\r?\n/)) {
-    const m = /^([a-z_]+)=(\S*)/.exec(line.trim());
-    if (m && !(m[1] in kv)) kv[m[1]] = m[2];
+  const kv = Object.create(null), entries = [];
+  const lines = text.trimEnd().split(/\r?\n/);
+  if (lines.at(-1) !== 'end=1') return 'irom-none';
+  for (const line of lines) {
+    const i = line.indexOf('='), k = line.slice(0, i), v = line.slice(i + 1);
+    if (i <= 0 || k in kv) return 'irom-refused';
+    if (k === 'irom') {
+      if (/^GRMOD\.BIN\b/i.test(v)) entries.push(v);
+    } else kv[k] = v;
   }
   if (kv.end !== '1' || kv.koma !== 'once' || kv.version !== '1' || kv.mode !== 'install') return 'irom-none';
   if (kv.result === 'unmounted') return 'irom-unmounted';
@@ -377,9 +382,17 @@ export function iromVerdict(text, size, sum) {
   if (kv.result === 'verify_fail' || kv.result === 'restore_fail') return 'irom-verify';
   if (kv.result === 'unknown_prior') return 'irom-unknown';
   if (kv.result === 'backup_fail') return 'irom-backup';
-  const at = (kv.result === 'installed' || kv.result === 'recovered') && kv.copy_rc === '0' ? 'dst' : kv.result === 'same' ? 'dst_before' : null;
-  if (at && kv[at + '_valid'] === '1' && Number(kv[at + '_size']) === size && kv[at + '_sum'] === sum) return null;
-  return 'irom-refused';
+  const matches = (key, bytes = size, checksum = sum) => kv[key + '_valid'] === '1' &&
+    kv[key + '_size'] === String(bytes) && kv[key + '_sum'] === checksum;
+  if (!matches('src') || entries.length !== 1 || entries[0] !== 'GRMOD.BIN size=' + size) return 'irom-refused';
+  const old = previous.find(p => matches('dst_before', p.bytes, p.sum));
+  const empty = kv.dst_before_size === '0' && kv.dst_before_valid === '0' && kv.dst_before_sum === '0x00000000';
+  if (backup && !previous.some(p => p.sha256 === backup)) return 'irom-bad-backup';
+  if (kv.result === 'same' && matches('dst_before')) return null;
+  if (kv.copy_rc !== '0' || !matches('dst')) return 'irom-refused';
+  if (kv.result === 'recovered') return null;
+  if (kv.result !== 'installed' || !(empty || old)) return 'irom-refused';
+  return old && backup !== old.sha256 ? 'irom-bad-backup' : null;
 }
 
 export async function sendStock(file) {
@@ -397,10 +410,8 @@ export async function sendStock(file) {
 //                    is new
 //   update           the package; KOMALOG.TXT goes
 //   official         Ricoh's QRFLECT3; Koma's files go (PARAM.CUR backed up first)
-// With st.where 'irom', the package trip writes the installer as GRMOD.BIN and the package as KOMAPKG.BIN (and takes
-// off an old IROMINST.TXT, KOMARM.TXT and KOMALS.TXT, beside which the installer refuses to run). The same trip
-// finishes an interrupted installation (onboardCard.js rescue). Trip 3 reads IROMINST.TXT (check) and takes
-// KOMAPKG.BIN off, and the installer if it is still there.
+// For internal installation the marker, package and service program identify one operation.
+// The final trip reads its report and only retires a matching package. The camera retires GRMOD.BIN.
 async function packageFile() {
   const p = await readPackage();
   if (!p) throw Object.assign(new Error('no package'), {why: 'fetch'});
@@ -410,18 +421,31 @@ async function packageFile() {
 export async function cardJob(mode, trip = 1, where = st.where) {
   const files = [], remove = [];
   const pkgTrip = (mode === 'install' && trip === 2) || (mode === 'update' && trip === 1);
-  if (trip === 3) {
-    const p = await readPackage();
-    if (!p) throw Object.assign(new Error('no package'), {why: 'fetch'});
-    return {flash: false, files, remove: ['GRMOD.BIN', 'KOMAPKG.BIN'],
-      check: {name: 'IROMINST.TXT', test: text => iromVerdict(text, p.size, p.sum)}};
-  }
-  if (pkgTrip && where === 'irom') {
-    const [i, p] = await Promise.all([installerFile(), packageFile()]);
-    files.push({name: 'KOMAPKG.BIN', bytes: p.bytes, sha: p.sha}, {name: 'GRMOD.BIN', bytes: i.bytes, sha: i.sha});
+  const info = await installInfo();
+  if (trip === 3 || (pkgTrip && where === 'irom')) {
+    const p = trip === 3 ? await readPackage() : await packageFile();
+    if (!p || !info.installer) throw Object.assign(new Error('no package'), {why: 'fetch'});
+    const identity = [mode, p.sha, info.installer.published_sha256].join('/');
+    if (trip !== 3 && st.service?.identity !== identity) {
+      st.service = {identity, id: Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        b => b.toString(16).padStart(2, '0')).join('')};
+      save();
+    }
+    if (!st.service?.id || st.service.identity !== identity || load()?.service?.id !== st.service.id)
+      throw Object.assign(new Error('Missing setup session. Keep this card and resume with Koma Setup.'), {why: 'unsafe'});
+    const marker = new TextEncoder().encode(st.service.id);
+    const service = {marker: await sha256(marker), package: p.sha, installer: info.installer.published_sha256,
+      previous: info.installer.previous, update: mode === 'install' ? info.firmware.koma_sha256 : null};
+    if (trip === 3) {
+      return {flash: false, service, files, remove: ['KOMAPKG.BIN'], check: {name: 'IROMINST.TXT',
+        test: (text, backup) => iromVerdict(text, p.size, p.sum, info.installer.previous_packages, backup)}};
+    }
+    const i = await installerFile();
+    files.push({name: 'KOMAID.TXT', bytes: marker, sha: service.marker},
+      {name: 'KOMAPKG.BIN', bytes: p.bytes, sha: p.sha}, {name: 'GRMOD.BIN', bytes: i.bytes, sha: i.sha});
     if (mode === 'install') remove.push('QRFLECT3');
-    remove.push('KOMALOG.TXT', 'IROMINST.TXT', 'KOMARM.TXT', 'KOMALS.TXT');
-    return {flash: false, retry: i.previous, files, remove};
+    remove.push('IROMINST.TXT', 'KOMARM.TXT', 'KOMALS.TXT');
+    return {flash: false, service, files, remove};
   }
   if (mode === 'install' && trip === 1) {
     const k = await firmwareFile('koma');
@@ -437,7 +461,8 @@ export async function cardJob(mode, trip = 1, where = st.where) {
     files.push({name: 'QRFLECT3', bytes: o.bytes, sha: o.sha});
     remove.push('GRMOD.BIN', 'KOMALOG.TXT', 'PARAM.CUR');
   }
-  return {flash: (mode === 'install' && trip === 1) || mode === 'official', files, remove};
+  return {flash: (mode === 'install' && trip === 1) || mode === 'official', files, remove,
+    mode, update: info.firmware.koma_sha256, known: [info.package?.published_sha256, ...(info.installer?.previous || [])]};
 }
 
 // ---------------------------------------------------------------- after the restart

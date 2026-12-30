@@ -9,6 +9,8 @@
 // card, every QRFLECTn the camera finds is read, and one it rejects stops the update;
 // QUICKVER.UP and SCRIPT.MG1 stay off an update card.
 
+import {serviceCard} from './serviceCard.js';
+
 export const canWrite = () => typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
 
 // ---------------------------------------------------------------- SHA-256
@@ -98,75 +100,104 @@ async function findName(dir, want) {
   return null;
 }
 
-// job.check: {name, test(text or null) -> null when good, else why}: a file the camera wrote, read before anything is
-// changed (the installer's IROMINST.TXT). A refusal stops the job with nothing written.
-function checked(job, text) {
-  if (!job.check) return;
-  const why = job.check.test(text);
+const message = 'This card belongs to another setup. Keep it unchanged. Use Finish an interrupted installation in Koma Setup to save the backup and resume on a separate clean card.';
+const decoded = file => file ? new TextDecoder().decode(file.bytes) : null;
+
+function checkResult(card, job) {
+  const {files, refuse} = card, expected = job.service;
+  if (files.get('KOMAID.TXT')?.sha !== expected.marker || files.get('KOMAPKG.BIN')?.sha !== expected.package) refuse(message);
+  if (files.has('KOMARM.TXT') || files.has('QRFLECT3') ||
+      (files.has('GRMOD.BIN') && files.get('GRMOD.BIN').sha !== expected.installer))
+    refuse('An unexpected program is still present. Keep this card out of the camera.');
+  const why = job.check.test(decoded(files.get('IROMINST.TXT')), files.get('KOMABAK.BIN')?.sha);
   if (why) throw Object.assign(new Error(why), {stage: 'check', why});
+  if (files.has('GRMOD.BIN'))
+    refuse('The installer is still present or another operation is pending. Keep this card unchanged.');
 }
 
-// An interrupted run of the installer (job.retry = the SHA-256 of the earlier releases). The installer proves an unfinished
-// copy inside the camera from KOMABAK.BIN, so a complete one stays; any other, and one the installer refused, is renamed KOMABAK.OLD. The old
-// report is removed (job.remove): the installer does nothing beside it. Copies of both go to the computer, but a browser can
-// block a download unseen, so a backup is never deleted. Returns the names to remove.
-async function rescue(dir, job) {
-  if (!job.retry) return [];
-  const read = async name => {
-    const real = await findName(dir, name);
-    return real ? new Uint8Array(await (await (await dir.getFileHandle(real)).getFile()).arrayBuffer()) : null;
-  };
-  const report = await read('IROMINST.TXT'), backup = await read('KOMABAK.BIN');
-  if (report && report.length) await download(report, 'IROMINST.TXT');
-  if (!backup) return [];
-  await download(backup, 'KOMABAK.BIN');
-  const refused = !!report && /^result=backup_fail\s*$/m.test(new TextDecoder().decode(report));
-  if (!refused && job.retry.includes(await sha256(backup))) return [];
-  let old = 'KOMABAK.OLD';
-  for (let n = 1; await findName(dir, old); n++) old = 'KOMABAK' + n + '.OLD';
-  const w = await (await dir.getFileHandle(old, {create: true})).createWritable();
-  await w.write(backup);
-  await w.close();
-  const copy = await read(old);
-  if (await sha256(copy) !== await sha256(backup)) throw new Error('backup copy differs');
-  return ['KOMABAK.BIN'];
+// Keep a verified independent copy before removing anything produced by the camera.
+async function archive(dir, card, names, chooseBackup) {
+  const selected = names.filter(n => card.files.has(n));
+  if (!selected.length) return;
+  const folder = await chooseBackup();
+  if (await dir.resolve(folder) !== null) card.refuse('Choose a backup folder on your computer outside this card.');
+  const dest = await folder.getDirectoryHandle('Koma backup ' + crypto.randomUUID(), {create: true});
+  for (const name of selected) {
+    const {bytes, sha} = card.files.get(name);
+    const handle = await dest.getFileHandle(name, {create: true});
+    const writer = await handle.createWritable();
+    await writer.write(bytes);
+    await writer.close();
+    const copy = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    if (await sha256(copy) !== sha) card.refuse('The backup could not be verified. Keep the original card.');
+  }
 }
 
-// Write the job to the chosen card folder, then read every file back. onPhase('write' | 'verify').
-// job: {flash, files: [{name, bytes, sha}], remove: [names], check?}. Returns {files: [{name, sha, bytes}],
-// removed: [names]}.
+async function prepareService(dir, card, job) {
+  const {files, refuse} = card, expected = job.service;
+  if (files.has('KOMARM.TXT')) refuse('This card is for removal. Set it aside.');
+  const retry = files.get('KOMAID.TXT')?.sha === expected.marker;
+  const backup = files.get('KOMABAK.BIN'), report = files.get('IROMINST.TXT');
+  if (files.has('QRFLECT3') && files.get('QRFLECT3').sha !== expected.update) refuse(message);
+  if (!retry) {
+    // A verified emergency copy may be brought over to a new, otherwise empty card.
+    const clean = [...files.keys()].every(n => n === 'QRFLECT3' ||
+      (n === 'KOMABAK.BIN' && expected.previous.includes(backup.sha)));
+    if (!clean) refuse(message);
+  }
+  const program = files.get('GRMOD.BIN'), pkg = files.get('KOMAPKG.BIN');
+  if (program && (program.sha !== expected.installer || pkg?.sha !== expected.package)) refuse(message);
+  if (pkg && pkg.sha !== expected.package) {
+    const want = job.files.find(f => f.name === 'KOMAPKG.BIN').bytes;
+    if (pkg.bytes.length >= want.length || !pkg.bytes.every((x, i) => x === want[i])) refuse(message);
+  }
+  const text = decoded(report) || '';
+  if (!(text.startsWith('koma=once\n') || 'koma=once\n'.startsWith(text)) ||
+      (/^result=(installed|same|recovered)$/m.test(text) && /\nend=1\s*$/.test(text))) refuse(message);
+  const stale = backup && (!expected.previous.includes(backup.sha) || /^result=backup_fail$/m.test(text));
+  await archive(dir, card, ['IROMINST.TXT', 'KOMABAK.BIN'], job.chooseBackup);
+  if (!retry) await card.add('KOMAID.TXT', job.files[0].bytes);
+  await card.remove('GRMOD.BIN');
+  await card.remove('IROMINST.TXT');
+  if (stale) await card.remove('KOMABAK.BIN');
+  await card.remove('QRFLECT3');
+  if (pkg && pkg.sha !== expected.package) await card.remove('KOMAPKG.BIN');
+  for (const f of job.files) if (!files.has(f.name)) await card.add(f.name, f.bytes);
+}
+
+// Flash and card-only copies never take over a service card or another executable.
+async function prepareCard(dir, card, job) {
+  const {files, refuse} = card;
+  if (job.mode === 'install' && job.flash && files.size) refuse('Use an empty card for the firmware update.');
+  if (files.has('GRMOD.BIN') && !job.known.includes(files.get('GRMOD.BIN').sha))
+    refuse('Unrecognized GRMOD.BIN. Keep this card unchanged and choose another card.');
+  if (files.has('QRFLECT3') && (!job.remove.includes('QRFLECT3') || files.get('QRFLECT3').sha !== job.update)) refuse(message);
+  if ([...files.keys()].some(n => /^(KOMA(ID|PKG|BAK|RM)|IROMINST)/.test(n))) refuse(message);
+  const removing = job.remove.filter(n => files.has(n));
+  if (files.has('GRMOD.BIN') && !removing.includes('GRMOD.BIN')) removing.push('GRMOD.BIN');
+  await archive(dir, card, removing.filter(n => n !== 'QRFLECT3'), job.chooseBackup);
+  for (const name of removing) await card.remove(name);
+  for (const f of job.files) await card.add(f.name, f.bytes);
+}
+
 export async function writeCard(dir, job, onPhase = () => {}) {
   const verdict = judge(await listDir(dir), job, dir.name);
   if (!verdict.ok) throw Object.assign(new Error(verdict.why), {stage: 'card', why: verdict.why, names: verdict.names || []});
-  if (job.check) {
-    const real = await findName(dir, job.check.name);
-    checked(job, real ? await (await (await dir.getFileHandle(real)).getFile()).text() : null);
-  }
+  const card = await serviceCard(dir, sha256, !job.service && job.mode !== 'install');
+  if (job.check) checkResult(card, job);
   if (!(await writable(dir))) throw Object.assign(new Error('permission'), {stage: 'card', why: 'permission'});
   onPhase('write');
-  const removed = [];
+  const removed = job.remove.filter(n => card.files.has(n));
   try {
-    const extra = await rescue(dir, job);
-    // with job.retry the program (the last file) comes off first and goes on last: without it the card does nothing
-    if (job.retry) for (const f of [...job.files].reverse()) {
-      const real = await findName(dir, f.name);
-      if (real) await dir.removeEntry(real);
-    }
-    for (const name of [...job.remove, ...extra]) {
-      const real = await findName(dir, name);
-      if (real) { await dir.removeEntry(real); removed.push(name); }
-    }
-    for (const f of job.files) {
-      const real = await findName(dir, f.name);
-      const fh = await dir.getFileHandle(real || f.name, {create: true});
-      const w = await fh.createWritable();
-      await w.write(f.bytes);
-      await w.close();
-    }
+    if (job.check) await card.remove('KOMAPKG.BIN');
+    else if (job.service) await prepareService(dir, card, job);
+    else await prepareCard(dir, card, job);
+    onPhase('verify');
+    await card.verify();
   } catch (e) {
-    throw Object.assign(new Error(e && e.name === 'QuotaExceededError' ? 'full' : 'write'), {stage: 'write', why: e && e.name === 'QuotaExceededError' ? 'full' : 'write', detail: String(e && e.message || e)});
+    if (e.stage) throw e;
+    throw Object.assign(new Error('write'), {stage: 'write', why: e.name === 'QuotaExceededError' ? 'full' : 'write', detail: String(e.message || e)});
   }
-  onPhase('verify');
   return verifyDir(dir, job, removed);
 }
 
@@ -196,9 +227,22 @@ export async function verifyFileList(list, job) {
   if (files.some(f => String(f.webkitRelativePath).split('/')[1]?.toUpperCase() === 'DCIM' && String(f.webkitRelativePath).split('/').length > 2)) entries.push({name: 'DCIM', kind: 'directory'});
   const verdict = judge(entries, job, root);
   if (!verdict.ok) throw Object.assign(new Error(verdict.why), {stage: 'card', why: verdict.why, names: verdict.names || []});
-  if (job.check) {
-    const hit = top.find(x => x.name.toUpperCase() === job.check.name.toUpperCase());
-    checked(job, hit ? await hit.text() : null);
+  if (job.service) {
+    const filesByName = new Map();
+    const refuse = detail => { throw Object.assign(new Error(detail), {stage: 'card', why: 'unsafe', detail}); };
+    if (files.length !== top.length) refuse('Use a clean setup card without photos.');
+    for (const f of top) {
+      if (f.name.startsWith('.')) continue;
+      if (filesByName.has(f.name) || !['KOMAID.TXT', 'KOMAPKG.BIN', 'GRMOD.BIN', 'IROMINST.TXT', 'KOMABAK.BIN'].includes(f.name)
+          || f.size > 65556) refuse(message);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      filesByName.set(f.name, {bytes, sha: await sha256(bytes)});
+    }
+    if (job.check) {
+      checkResult({files: filesByName, refuse}, job);
+      return {files: [], removed: []}; // The manual route leaves the verified package on the card.
+    }
+    if (filesByName.has('IROMINST.TXT') || filesByName.has('KOMABAK.BIN')) refuse(message);
   }
   const out = [];
   for (const f of job.files) {
