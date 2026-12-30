@@ -407,3 +407,18 @@ def test_gr2_hooks_must_head_their_chains():
     from koma.linker import LinkError
     with pytest.raises(LinkError, match="menu5 must be first"):
         link([F.make("bwrecipes"), F.make("menu5"), F.make("settingsio-menu")])
+
+
+def test_unified_picker_requires_integrated_menu():
+    import pytest
+    from koma.linker import LinkError
+
+    with pytest.raises(LinkError, match="settingsio-menu"):
+        link([F.make("menu5"), F.make("bwrecipes", {"picker": "unified"})])
+
+
+def test_named_presets_link():
+    from koma import cli
+
+    for preset in F.SETS:
+        link(cli._features(preset, []), resident=cli._set_resident(preset))

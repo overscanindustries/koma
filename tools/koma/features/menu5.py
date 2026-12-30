@@ -1483,6 +1483,11 @@ def _tables(rows, M, G):
                      + ", ".join(f"kr_o_{i}_{k}" for k in range(len(r["options"]))))
     counts = {}
     integrated = "komafeat" in rows_index
+    if "rp_adj" in rows_index and not integrated:
+        # The private editor and dial list require the integrated directory,
+        # including the KOMA FEATURES row used by its restart labels.
+        from ..linker import LinkError
+        raise LinkError(["menu5 with bwrecipes.picker=unified requires settingsio-menu"])
     for slot in range(2 if integrated else 5):
         if slot == 1:
             words = _entry_rows(main, "k1", rows_index, labels, extra, recipe_row, ktab, kt_rows)
