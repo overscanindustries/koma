@@ -4,6 +4,7 @@ import * as E from '../engine/engine.js';
 import {bridgeJson, b64decode} from './bridge.js';
 import {cam} from './camera.svelte.js';
 import {readCamera} from './onboard.svelte.js';
+import {mergeEdits, compatible} from './mergeEdits.js';
 import {volatileMask} from './apply.svelte.js';
 import {USB_NAME, inspectBlock, differs, clean} from './words.js';
 
@@ -87,11 +88,15 @@ const READ_FAILED = 'The settings could not be read from the camera. Check the c
 // camera uses now, so a setting changed on the body since it was turned on shows; PARAM.CUR is only rewritten at
 // boot. null when the camera does not answer it (stock firmware, an older Koma: 502 not_supported) or the block is
 // not a Koma block. MOCK-verified; HW check pending (-KGET of the whole block has not run on a camera).
-export async function readLive() {
+export async function readLive(strict = false) {
   try {
     const b = b64decode((await bridgeJson('/ram?off=0&len=4096', {timeout: 15000})).data);
-    return inspectBlock(b, USB_NAME, null).ok && E.komaVersion(b) !== null ? b : null;
-  } catch (e) { return null; }
+    if (inspectBlock(b, USB_NAME, null).ok && E.komaVersion(b) !== null) return b;
+    throw new Error('Invalid live settings block');
+  } catch (e) {
+    if (strict && e.data?.code !== 'not_supported') throw e;
+    return null;
+  }
 }
 
 // The camera's settings block without touching the loaded one: PARAM.CUR, then the live block when the camera runs
@@ -99,13 +104,15 @@ export async function readLive() {
 // import status, the checksum: apply.svelte.js VOLATILE) still come from PARAM.CUR, where they are proven on
 // hardware; the settings come from the live block. Throws the bridge's error (no_param_cur, a cable fault) or a
 // plain one for a bad block.
-export async function readBlock() {
+export async function readBlock(strict = false) {
   const b = b64decode((await bridgeJson('/settings', {timeout: 30000})).data);
   const info = inspectBlock(b, USB_NAME, S.mapKV);
   if (!info.ok) throw Object.assign(new Error(info.msg), {plain: true});
   if (E.komaVersion(b) === null) return {bytes: b, source: 'cur'};
-  const live = await readLive();
+  const live = await readLive(strict);
+  if (!live && strict && E.lookLayout(b)) throw new Error('Live settings unavailable');
   if (!live) return {bytes: b, source: 'cur'};
+  if (!compatible(b, live)) throw new Error('Incompatible live settings');
   for (let i = 0; i < live.length; i++) if (volatileMask[i]) live[i] = b[i];
   return {bytes: live, source: 'ram'};
 }
@@ -150,20 +157,25 @@ export function adopt(now, applied) {
 // Read the camera again and put the pending edits (bytes that differ from the old loaded block) on top of the fresh
 // block: the camera changed under the edits (another GR, or a setting changed on the camera).
 export async function rereadKeepEdits() {
-  const old = B.orig ? B.orig.slice() : null, edited = B.blk ? B.blk.slice() : null;
-  await readFromCamera();
-  if (S.readError || !old || !edited) return;
-  keepEdits(edited, old);
+  if (S.reading || !B.orig) return;
+  S.reading = true; S.readError = '';
+  try {
+    const r = await readBlock(true);
+    if (!compatible(B.orig, r.bytes)) {
+      S.readError = 'The settings layout changed. Reconnect the original camera.';
+      return;
+    }
+    const {orig, blk} = B;
+    setBlock(r.bytes, USB_NAME, 'camera');
+    S.readConn = cam.conn; S.readAt = Date.now(); S.liveSource = r.source;
+    keepEdits(blk, orig);
+  } catch (e) { S.readError = readFailText(e); }
+  finally { S.reading = false; }
 }
 
 function keepEdits(edited, from) {
-  const M = E.getMap();
-  const cs0 = M ? M.csOff : 0xffc, cs1 = cs0 + (M ? M.csSize : 4);
-  // look edits made on a camera with the other look layout stay behind: their bytes mean something else here
-  const looks = E.lookFormat(from) !== E.lookFormat(B.blk), inLooks = i => (i >= 0x8c0 && i < 0x8d0) || (i >= 0x900 && i < 0xa40);
-  let n = 0;
-  for (let i = 0; i < B.blk.length; i++) if ((i < cs0 || i >= cs1) && edited[i] !== from[i] && !(looks && inLooks(i))) { B.blk[i] = edited[i]; n++; }
-  if (n) { E.bind(B.blk, B.orig); touch(); }
+  const {bytes} = mergeEdits(from, edited, B.blk, {keepDraft: true});
+  if (bytes) { B.blk.set(bytes); touch(); }
 }
 
 export function setField(f, text) {

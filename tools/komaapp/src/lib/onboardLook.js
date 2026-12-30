@@ -21,7 +21,11 @@ export function activation(b, id) {
   return want;
 }
 
-async function ram(off, len) { return b64decode((await bridgeJson('/ram?off=' + off + '&len=' + len, {timeout: 15000})).data); }
+async function ram(off, len) {
+  const bytes = b64decode((await bridgeJson('/ram?off=' + off + '&len=' + len, {timeout: 15000})).data);
+  if (bytes.length !== len) throw new Error('Incomplete look read');
+  return bytes;
+}
 
 // The camera's look store, as a 4096-byte block with only those bytes and IMG SET filled.
 export async function readStore() {
@@ -40,10 +44,13 @@ export async function activate(id) {
   const want = activation(b, id), idle = lookLayout(b) === LOOKS_11;
   if (idle) await postJson('/tether/start', undefined, {timeout: 45000});
   try {
-    const writes = want.filter(([o, v]) => b[o] !== v || o === AT.act).map(([off, val]) => ({off, val}));
+    const writes = want.filter(([o, v]) => idle || b[o] !== v || o === AT.act).map(([off, val]) => ({off, val}));
     await postJson('/ram/batch', {writes}, {timeout: 30000});
     const now = await readStore();
-    return idle ? activeId(now) === id : want.every(([o, v]) => now[o] === v);
+    if (lookLayout(now) !== lookLayout(b) || !want.every(([o, v]) => now[o] === v)) return false;
+    if (!idle) return true;
+    const expected = LS.withLook(b, id, null, true);
+    return now[AT.imgset] === expected[AT.imgset] && activeId(now) === id;
   } finally {
     if (idle) await postJson('/tether/stop', undefined, {timeout: 15000}).catch(() => {});
   }

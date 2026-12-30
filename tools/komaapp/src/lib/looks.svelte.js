@@ -399,7 +399,7 @@ export function pick(id) {
   const bytes = LS.withLook(B.orig, id, st, true);
   const name = nameOf(id);
   LK.status = {tone: 'wait', text: W.setting, id};
-  startApply({bytes, base: B.orig, edits: true, title: W.settingTitle(name), done: W.isActive(name),
+  startApply({bytes, base: B.orig, edits: true, pick: id, title: W.settingTitle(name), done: W.isActive(name),
     note: STATE.keepsLook, fields: [],
     onDone: (now, sent) => {
       if (B.blk) { if (st) LS.writeLook(B.blk, id, st); LS.activate(B.blk, id); }

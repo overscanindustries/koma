@@ -24,16 +24,10 @@
   let saveErr = $state('');
 
   // The read-back rows are the named settings; the whole-block rule checks everything else (apply.svelte.js).
-  // The camera holds other settings (changed on its body, or another GR): Apply to this GR reads it, keeps the edits
-  // on top and applies them.
   function apply() {
     review = false;
     startApply({bytes: withChecksum(B.blk), fields: list.slice(), base: B.orig, edits: true, title: 'Apply to camera',
-      onDone: adopt, onReread: applyHere});
-  }
-  async function applyHere() {
-    await rereadKeepEdits();
-    if (!S.readError && pendingCount() > 0) apply();
+      onDone: adopt, onReread: rereadKeepEdits, rereadLabel: 'Read again'});
   }
   async function save() {
     review = false;

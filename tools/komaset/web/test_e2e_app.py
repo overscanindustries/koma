@@ -485,6 +485,48 @@ class AppE2E(unittest.TestCase):
         self.assertEqual(br.body.card["/EXT0/PARAM.CUR"][MAP.by_name["iso"].offset], want)
         self.assertIn("/EXT0/PARAM.OK", br.body.card)
 
+    def test_apply_preserves_live_look_mask_record_and_slot(self):
+        br = self.bridge()
+        pg = self.page(br, "#/settings/camera")
+        want = self._menu_with_change(pg)
+        changes = {0xA18: bytes.fromhex("0d08124d"), 0xA38: bytes.fromhex("01fe034b"),
+                   0x91C: bytes(br.body.ram[0x910:0x91C]), 0xA01: bytes([0x51])}
+        for off, value in changes.items():
+            br.body.ram[off:off + len(value)] = value
+        pg.click("[data-testid=pending-bar] >> text=Apply to camera")
+        self._apply_done(pg)
+        for block in (br.body.card["/EXT0/PARAM.OK"], br.body.card["/EXT0/PARAM.CUR"]):
+            self.assertEqual(block[MAP.by_name["iso"].offset], want)
+            for off, value in changes.items():
+                self.assertEqual(block[off:off + len(value)], value)
+
+    def test_apply_conflict_reread_does_not_send(self):
+        br = self.bridge()
+        pg = self.page(br, "#/settings/camera")
+        want = self._menu_with_change(pg)
+        off = MAP.by_name["iso"].offset
+        br.body.ram[off] = next(i for i in range(8) if i not in (br.body.ram[off], want))
+        pg.click("[data-testid=pending-bar] >> text=Apply to camera")
+        self._status(pg, "changed on the camera", 30, "the conflict stop")
+        pg.get_by_role("button", name="Read again").click()
+        self.wait(pg, "() => !document.querySelector('dialog[open]')", 10, "back to the draft")
+        self.assertEqual(br.body.poff_count, 0)
+        self.assertNotIn("/EXT0/PARAM.DAT", br.body.card)
+        self.assertTrue(pg.is_visible("[data-testid=pending-bar]"))
+
+    def test_apply_live_failure_and_layout_change_never_send(self):
+        br = self.bridge()
+        pg = self.page(br, "#/settings/camera")
+        self._menu_with_change(pg)
+        pg.route("**/ram?off=0&len=4096", lambda r: r.fulfill(status=502, json={"error": "lost"}), times=1)
+        pg.click("[data-testid=pending-bar] >> text=Apply to camera")
+        self._status(pg, "Could not check the live settings", 30, "failed live read")
+        br.body.ram[0x907] = 13
+        pg.get_by_role("button", name="Try again").click()
+        self._status(pg, "settings layout changed", 30, "layout mismatch")
+        self.assertEqual(br.body.poff_count, 0)
+        self.assertNotIn("/EXT0/PARAM.DAT", br.body.card)
+
     def test_different_settings_on_the_camera_then_keep_changes(self):
         br = self.bridge()
         pg = self.page(br, "#/settings/camera")
@@ -494,11 +536,6 @@ class AppE2E(unittest.TestCase):
         new_wb = other_value("white_balance", cur)
         br.body.ram[wb.offset] = new_wb  # changed on the camera's body meanwhile: the live block only, not PARAM.CUR
         pg.click("[data-testid=pending-bar] >> text=Apply to camera")
-        self._status(pg, "WHITE BALANCE was changed on the camera\\.", 30, "the different-settings stop")
-        self.text(pg, "Or connect the first GR and apply there.")
-        self.assertEqual(br.body.poff_count, 0)
-        self.assertNotIn("/EXT0/PARAM.DAT", br.body.card)  # nothing sent
-        pg.get_by_role("button", name="Apply to this GR").click()  # reads it, keeps the edit on top, applies
         self._apply_done(pg)
         cur = br.body.card["/EXT0/PARAM.CUR"]
         self.assertEqual(cur[MAP.by_name["iso"].offset], want)

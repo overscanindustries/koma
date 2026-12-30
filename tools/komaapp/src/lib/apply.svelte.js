@@ -12,6 +12,7 @@
 import * as E from '../engine/engine.js';
 import {postJson, bridgeJson, b64encode, b64decode} from './bridge.js';
 import {cam, poll} from './camera.svelte.js';
+import {mergeEdits, compatible} from './mergeEdits.js';
 import {readLive} from './settings.svelte.js';
 import {convertLooks} from './lookLayout.js';
 import {showValue, clean, differs, plural, STATE} from './words.js';
@@ -104,13 +105,11 @@ const HELD = 'The camera is being controlled remotely or is still saving a photo
 const HELD_RESTART = 'The camera is being controlled remotely or is still saving a photo. Stop that, then try again. The settings are on the card.';
 const held = e => e.status === 409;
 
-// The file that goes to the camera: the job's bytes with the looks in that camera's layout, the camera's own volatile bytes, a fresh checksum. With edits
-// (the pending bar), a volatile byte the user changed on purpose in Advanced is kept.
+// Restore and Copy use the reviewed image, converted looks and the camera’s own volatile bytes.
 function toSend(now) {
   const out = now ? convertLooks(now, job.bytes) : job.bytes.slice();
   if (now) for (let i = 0; i < out.length; i++) {
     if (!volatileMask[i]) continue;
-    if (job.edits && job.base && job.bytes[i] !== job.base[i]) continue;
     out[i] = now[i];
   }
   E.setChecksum(out);
@@ -130,11 +129,11 @@ function shownFields(ref, sent) {
 // differentMsg: the caller's own stop when the camera holds other settings (Copy: not the GR chosen under To); unset,
 // the stop names the settings that changed. differentSub: the line under it (unset with onReread: apply on the GR
 // the changes were made on).
-export function startApply({bytes, fields = null, base = null, edits = false, title, force = false, onDone,
+export function startApply({bytes, fields = null, base = null, edits = false, pick = null, title, force = false, onDone,
   onReread = null, rereadLabel = 'Apply to this GR', differentMsg = '', differentSub = null, steps = null, done = '',
   note = ''}) {
   clearInterval(lateTimer); lateTimer = null; stopWatching();
-  job = {bytes: bytes.slice(), fields, base: base ? base.slice() : null, edits, force, onDone, onReread, differentMsg,
+  job = {bytes: bytes.slice(), fields, base: base ? base.slice() : null, edits, pick, force, onDone, onReread, differentMsg,
     differentSub: differentSub ?? (onReread && !differentMsg ? 'Or connect the first GR and apply there.' : ''),
     sent: null, lastSeen: null, wanted: []};
   Object.assign(A, {open: true, title: title || 'Apply to camera', step: 'send', failedAt: '', retryFrom: '', message: '',
@@ -210,7 +209,7 @@ async function run(force, from = 'send', {gone: wasGone = false} = {}) {
   stopWatching();
   A.message = ''; A.sub = ''; A.detail = ''; A.canForce = false; A.canReread = false; A.retryFrom = '';
   // 1. check the camera, then send. The live block (GET /ram) is what the camera holds now, so a setting changed on
-  // the camera since it was turned on is caught; a camera that does not answer it is judged by PARAM.CUR, as before.
+  // the camera since it was turned on is caught. Older cameras without -KGET still use PARAM.CUR.
   if (i <= 0) {
     A.step = 'send'; A.results = [];
     let now = null;
@@ -220,20 +219,44 @@ async function run(force, from = 'send', {gone: wasGone = false} = {}) {
       if (!(e.data && e.data.code === 'no_param_cur'))
         return fail('send', 'The settings could not be sent. Nothing on the camera changed. Check the cable, then try again.', e.message);
     }
-    // With the live block the camera menu's settings are compared (the RAM block's other bytes are the camera's own
-    // business); without it, the whole PARAM.CUR outside the volatile bytes, as before.
-    const live = job.base && E.komaVersion(job.base) !== null ? await readLive() : null;
-    const same = !job.base || (live
-      ? !changedFields(job.base, live).length || (!!job.lastSeen && !changedFields(job.lastSeen, live).length)
-      : sameSettings(now, job.base) || sameSettings(now, job.lastSeen));
-    if (!same) {
-      A.canReread = !!job.onReread;
-      A.sub = job.differentSub;
-      return fail('send', job.differentMsg || changedLine(changedFields(job.base, live || now)));
+    let live = null;
+    try {
+      if (job.base && E.komaVersion(job.base) !== null) {
+        live = await readLive(job.edits);
+        if (job.edits && !live && E.lookLayout(job.base)) throw new Error('Live settings unavailable');
+      }
+    } catch (e) {
+      if (held(e)) return fail('send', HELD, e.message);
+      return fail('send', 'Could not check the live settings. Nothing was sent. Check the cable and try again.', e.message);
     }
-    if (now && E.lookFormat(now) !== E.lookFormat(convertLooks(now, job.bytes)))
-      return fail('send', 'These settings store looks in a format this camera does not use. Nothing was sent.');
-    job.sent = toSend(now);
+    if (job.edits && job.base) {
+      const merged = compatible(job.base, now)
+        ? mergeEdits(job.base, job.bytes, live || now, {pick: job.pick}) : {layout: true};
+      if (merged.layout)
+        return fail('send', 'The settings layout changed. Reconnect the original camera. Nothing was sent.');
+      if (merged.conflicts) {
+        A.canReread = !!job.onReread;
+        A.sub = 'Read again to review your changes against the camera before applying.';
+        const fields = E.getMap()?.fields || [];
+        const labels = fields.filter(f => !f.hidden && f.type !== 'bytes'
+          && merged.conflicts.some(i => f.offset <= i && i < f.end)).map(f => clean(f.label));
+        return fail('send', (labels.length ? changedLine(labels) : 'The same settings changed on the camera.') + ' Nothing was sent.');
+      }
+      job.sent = merged.bytes;
+      E.setChecksum(job.sent);
+    } else {
+      const same = !job.base || (live
+        ? !changedFields(job.base, live).length || (!!job.lastSeen && !changedFields(job.lastSeen, live).length)
+        : sameSettings(now, job.base) || sameSettings(now, job.lastSeen));
+      if (!same) {
+        A.canReread = !!job.onReread;
+        A.sub = job.differentSub;
+        return fail('send', job.differentMsg || changedLine(changedFields(job.base, live || now)));
+      }
+      if (now && E.lookFormat(now) !== E.lookFormat(convertLooks(now, job.bytes)))
+        return fail('send', 'These settings store looks in a format this camera does not use. Nothing was sent.');
+      job.sent = toSend(now);
+    }
     job.wanted = (job.fields || shownFields(job.base || now, job.sent))
       .map(f => ({f, name: f.name, label: clean(f.label), want: showValue(f, job.sent)}));
     try {
