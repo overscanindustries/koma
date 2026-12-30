@@ -463,7 +463,7 @@ def test_import_reconciles_before_export_and_first_live_edit():
     usb._idle(donor)
     for offset, value in ((0x8C0, 12), (0x8C6, 6), (0x8C7, 6), (0x8C8, 6)):
         assert usb._kset(donor, offset, value)[0].startswith("200 ")
-    image = S.with_checksum(donor.read(S.BASE, S.SIZE))
+    image = S.with_checksum(with_ksio(donor.read(S.BASE, S.SIZE), S.ST_NONE))
     names = ("menu5", "bwrecipes", "preview", "ksettings", M.NAME, S.NAME)
     build = link([features.make(n) for n in names])
     dest = CardUnit(build.module, {"PARAM.DAT": image})

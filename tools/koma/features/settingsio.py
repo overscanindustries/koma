@@ -134,6 +134,10 @@ def verdict(file: bytes, version: int = KOMA_VERSION, tag: bytes | None = None, 
         off = B.ST - BASE
         if file[off:off + 5] != B.MAGIC + bytes([B.STORE_VER]) or file[off + 7] != B.N:
             return "bad:" + REASONS[9].decode().strip()
+        src = file[TAG_OFF:TAG_OFF + TAG_LEN]
+        known = src[:3].isdigit() and src[3:] in (b"K1.0", b"K1.1")
+        if file[KSIO_OFF:KSIO_OFF + 4] != b"KSIO" or (tag is not None and src != tag and not known):
+            return "bad:" + REASONS[9].decode().strip()
     if tag is not None and file[KSIO_OFF:KSIO_OFF + 4] == b"KSIO" and file[TAG_OFF:TAG_OFF + TAG_LEN] != tag:
         return "ok:tag"
     return "ok"
@@ -167,9 +171,9 @@ def source(rows=()) -> str:
     sch = KSIO_OFF & ~(CHUNK - 1)
     assert len({kch, cch, sch}) == 3 and TAG_OFF + TAG_LEN <= sch + CHUNK
     rowtab = row_table(rows)
-    recipe_check = sync = ""
+    recipe_check = sync = layout_check = ""
     if any(r.get("feature") == "bwrecipes" for r in rows):
-        from . import bwrecipes as B
+        from . import bwrecipes as B, mysettings
         # The file's recipe header is excluded from the merge. Never interpret
         # another schema's records using this camera's header and slot IDs.
         recipe_check = f"""
@@ -186,8 +190,64 @@ def source(rows=()) -> str:
     bne bad
     ldrb r1, [r0, #7]
     cmp r1, #{B.N}
-    bne bad"""
+    bne bad
+    ldr r0, [sp, #BUF]
+    ldr r1, [sp, #24]
+    bl import_layout
+    cmp r0, #0
+    beq bad"""
+        layout_check = f"""
+@ r0 = validated snapshot, r1 = tag mismatch. Resolve the source layout
+@ before copying, since the target keeps its own KSIO and rewrites its tag.
+import_layout:
+    ldr r2, ={KSIO_OFF}
+    adds r2, r2, r0
+    ldr r3, [r2]
+    ldr r2, =0x{be32(b"KSIO"):08x}
+    cmp r3, r2
+    bne 9f
+    cmp r1, #0
+    beq 8f                      @ identical layout, including matching custom builds
+    ldr r1, ={TAG_OFF}
+    adds r1, r1, r0
+    movs r2, #3
+1:  subs r2, #1
+    ldrb r3, [r1, r2]
+    subs r3, #48
+    cmp r3, #9
+    bhi 9f
+    cmp r2, #0
+    bne 1b
+    adds r1, #3
+    ldr r1, [r1]                @ aligned suffix of dddK1.0 or dddK1.1
+    ldr r3, =0x{be32(b"K1.0"):08x}
+    subs r1, r1, r3
+    cmp r1, #1
+    bhi 9f
+    beq 8f
+    @ On 1.0 these bytes may still contain a previous 1.1 registration.
+    @ They have no relationship to the incoming stock MY SETTINGS slots.
+    ldr r1, ={mysettings.SLOTS - BASE}
+    adds r1, r1, r0
+    str r2, [r1]
+    str r2, [r1, #4]
+8:  movs r0, #1
+    bx lr
+9:  movs r0, #0
+    bx lr
+"""
         sync = f"""
+    @ Import restores the selected ID and stock mode together. Keep a valid
+    @ stock override, even across ESSENTIAL -> FULL and stock-only imports.
+    ldr r0, ={B.ACT}
+    ldrb r1, [r0]
+    ldr r0, ={BASE + 0x30}
+    ldrb r0, [r0]
+    cmp r0, #6
+    bls 3f
+    movs r1, #255              @ malformed mode: let sync derive the base
+3:  ldr r0, ={B.ST}
+    strb r1, [r0, #6]
     ldr r0, =$koma.ess
     ldrb r0, [r0]
     cmp r0, #1
@@ -208,7 +268,6 @@ def source(rows=()) -> str:
     str r1, [r0, #12]
     movs r1, #255
     strb r1, [r0, #5]
-    strb r1, [r0, #6]
     strb r1, [r0, #13]
     movs r1, #{B.N}
     strb r1, [r0, #7]
@@ -603,6 +662,7 @@ clamp:                          @ Koma row bytes: >= option count -> default (ko
     pop {{r3}}
     bx r3
 
+{layout_check}
 call_r4:
     bx r4
 call_r3:

@@ -192,3 +192,93 @@ def test_settings_file_from_the_other_release(direction):
             assert mask(u) == mask(src)
         if want or target == "1.1":
             assert u.u8(P.ROW) == ((want in mask(u)) == (target == "1.1"))
+
+
+@pytest.mark.parametrize("essential", [0, 1])
+@pytest.mark.parametrize("stock_only", [False, True])
+def test_restore_preserves_stock_override_and_reselect_reapplies_look(essential, stock_only):
+    import test_ksettings as usb
+    from koma.features import settingsio_menu as menu
+
+    # Save and restore a MONO selection which stock NORMAL has overridden.
+    seed = bytearray(block(1))
+    seed[0x906] = 1
+    donor = boot("1.1", bytes(seed))
+    assert donor.u8(B.ACT) == donor.u8(BASE + 0x30) == 1
+    r = link(cli._features("koma11", []), resident=cli._set_resident("koma11"))
+
+    def addr(u, name):
+        return u.res_base + r.symbols[name] - r.symbols["koma_res"]
+
+    donor.stub(menu.IRQ_SET, "irq_set", r0=0x13)
+    donor.thumb(addr(donor, "kf_settingsio_menu__on_change"),
+                {UC_ARM_REG_R0: menu.SAVE_YES, UC_ARM_REG_R1: menu.SAVE_BYTE})
+    assert donor.u8(menu.STATUS_BYTE) == menu.SAVE_SAVED
+    saved = bytearray(donor.card["PARAM.SAV"])
+    assert saved[0x30] == 1
+    if stock_only:
+        saved[0x8B0:] = bytes(4096 - 0x8B0)
+    else:
+        saved[0x8C1:0x8CA] = bytes(9)  # discard stale edit and FX rows
+        saved[0x8CC:0x8CE] = bytes([3, 3])
+    target = bytearray(block(1 if stock_only else 12, feat=essential))
+    target[0x30] = 3
+    target[0x906] = target[0x8C0]
+    restored = boot("1.1", bytes(target), {"PARAM.DAT": S.with_checksum(saved)})
+    assert restored.card["PARAM.OK"] == S.OK_TEXT
+    cur = bytearray(restored.card["PARAM.CUR"])
+    assert (cur[0x8C0], cur[0x30]) == (1, 1)
+    cur[0x8BC] = 0
+    u = boot("1.1", S.with_checksum(cur))
+    assert (u.u8(B.ACT), u.u8(BASE + 0x30)) == (1, 1)
+    current = addr(u, "kf_bwrecipes__getcur")
+    assert u.thumb(current, {}) == 0
+    assert u.read(B.EB, 9) == donor.read(B.EB, 9)
+    assert u.read(B.FXG, 2) == donor.read(B.FXG, 2)
+    usb._idle(u)
+    u.stub(usb.K.STOCK_APPLY, "apply")
+    assert usb._kset(u, 0x8C0, 1)[0].startswith("200 ")
+    assert u.u8(BASE + 0x30) == 3 and u.thumb(current, {}) == 1
+    assert at(u, RECORDS) == at(donor, RECORDS)
+
+
+@pytest.mark.parametrize("essential", [0, 1])
+@pytest.mark.parametrize("source", ["1.0", "1.1", "stock", "unknown", "untagged"])
+def test_direct_import_my_settings_by_source_layout(essential, source):
+    slots = bytes.fromhex("01fe034b 02fd034b")
+    seed = bytearray(block(1))
+    seed[0x156:0x158] = bytes([3, 3])
+    seed[0xA38:0xA40] = slots
+    old = boot("1.0" if source == "1.0" else "1.1", bytes(seed))
+    image = bytearray(old.card["PARAM.CUR"])
+    target = bytearray(block(2, feat=essential))
+    if source == "unknown":
+        image[0x8D5:0x8DC] = b"240K9.9"
+    if source == "untagged":
+        image[0x8D0:0x8DC] = bytes(12)
+    if source == "stock":
+        image[0x8B0:] = bytes(4096 - 0x8B0)
+        target[0xA38:0xA40] = slots
+    image = S.with_checksum(image)
+    u = boot("1.1", bytes(target), {"PARAM.DAT": image})
+    if source in ("unknown", "untagged"):
+        assert S.verdict(image, tag=b"240K1.1", recipes=True) == "bad:BAD RECIPE VERSION"
+        assert u.card["PARAM.BAD"] == S.REASONS[9] and "PARAM.OK" not in u.card
+        assert u.read(M.SLOTS, 8) == bytes(8) and u.u8(B.ACT) == 2
+        return
+    assert u.card["PARAM.OK"] == S.OK_TEXT and "PARAM.BAD" not in u.card
+    expected = bytes(8) if source == "1.0" else slots
+    assert u.card["PARAM.CUR"][0xA38:0xA40] == expected
+    for addr in (0x6E33C, 0x6DFA4, 0x6E91C, 0x6FBB0, 0x70A64, 0x7216E, 0x3CC28):
+        u.stub(addr, "stock getter", 0)
+    for slot in (0, 1):
+        u.uc.mem_write(BASE + 0xD4, bytes([slot]))
+        u.uc.mem_write(B.ACT, bytes([3]))
+        u.thumb(0x32BF0, {}, stop=0x32BF4)
+        want = expected[slot * 4]
+        assert (u.u8(B.ACT), u.u8(BASE + 0x30)) == (want, 3)
+        restart = bytearray(u.block())
+        restart[0x8BC] = 0
+        full = boot("1.1", S.with_checksum(restart))
+        assert (full.u8(B.ACT), full.u8(BASE + 0x30)) == (want, 3)
+        assert full.read(M.SLOTS, 8) == expected

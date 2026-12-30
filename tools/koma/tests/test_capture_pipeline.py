@@ -148,3 +148,28 @@ def test_release_usb_protects_rollback_data():
         reply, _, _, writes = usb._kset(u, off, 0x5E)
         assert reply == usb.K.S451_RANGE and not writes
     assert u.read(usb.BLK, 4096) == before
+
+
+def test_explicit_reselect_restores_base_without_committing_stale_rows():
+    import test_ksettings as usb
+
+    u = boot()
+    u.stub(usb.K.STOCK_APPLY, "apply")
+    usb._idle(u)
+
+    def write(off, value):
+        assert usb._kset(u, off, value)[0].startswith("200 ")
+
+    for look, tone, base in ((1, 0, 3), (1, 1, 6), (12, 0, 1)):
+        write(0x8C0, look)
+        if tone:
+            write(0x8C7, tone)
+        write(0x8CC, 2)
+        write(0x30, 3 if base == 1 else 1)
+        assert u.thumb(u.sym("getcur"), {}) == 0
+        records = u.read(B.REC, 260)
+        u.uc.mem_write(B.EB, bytes(9))
+        u.uc.mem_write(B.FXG, bytes(2))
+        write(0x8C0, look)
+        assert u.u8(0x1B030) == base and u.thumb(u.sym("getcur"), {}) == look
+        assert u.read(B.REC, 260) == records and u.u8(B.FXG) == 2

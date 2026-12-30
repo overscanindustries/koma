@@ -789,20 +789,21 @@ recaddr:
 
 @ eff: r0 = id 1..N, r1 = dst (9 bytes): the record if valid (store ok, valid byte, xor, kind ok: type <= MAXTYPE and
 @ color look < NCOL, params in that type's ranges), else the default (CUSTOM n: look CUSTOM_SRC's). Returns r0 = the
-@ kind (record byte 9 / default-row byte 9).
+@ kind (record byte 9 / default-row byte 9). r2 is nonzero only for a tagged but damaged record.
 eff:
     push {{r4, r5, r6, lr}}
     movs r4, r0
     movs r5, r1
+    movs r6, #0
     bl store_check
     cmp r0, #0
     beq 5f
     movs r0, r4
     bl recaddr
-    movs r6, r0
-    ldrb r0, [r6, #10]
-    cmp r0, #VALID
+    ldrb r1, [r0, #10]
+    cmp r1, #VALID
     bne 5f
+    movs r6, r0
     ldrb r0, [r6, #9]
     lsrs r1, r0, #4
     cmp r1, #NCOL - 1
@@ -829,6 +830,7 @@ eff:
     cmp r0, #0
     beq 5f
     movs r1, r6
+    movs r6, #0
     b 6f
 5:  movs r0, r4
     cmp r0, #NCUR
@@ -846,6 +848,7 @@ eff:
     cmp r2, #{NPARAM}
     blo 7b
     ldrb r0, [r1, #{NPARAM}]         @ kind
+    movs r2, r6
     pop {{r4, r5, r6}}
     pop {{r3}}
     bx r3
@@ -943,6 +946,7 @@ sync:
     movs r0, r4
     ldr r1, =EB
     bl eff
+sync_base:
     movs r1, #3
     ands r1, r0
     ldr r0, =EB
@@ -961,6 +965,8 @@ sync:
     movs r0, r4
     ldr r1, =EB
     bl eff
+    cmp r2, #0
+    bne sync_base                    @ damaged record: use the fallback look's base too
     b 9f
 5:  movs r0, r4                      @ owner == active != 0: did the rows change?
     ldr r1, =tmp
@@ -1166,7 +1172,15 @@ publish:
 @ on_change (menu5 KOMA tab, ksettings -KSET: r0 = value, r1 = byte address): just reconcile.
 on_change:
     push {{r4, lr}}
-    bl sync
+    ldr r2, =ACT
+    cmp r1, r2
+    bne 1f
+    @ An explicit selection overrides stock IMG SET even for the same ID.
+    @ Invalidate LAST before sync so stale rows cannot become record edits.
+    ldr r2, =ST
+    movs r3, #255
+    strb r3, [r2, #6]
+1:  bl sync
     pop {{r4}}
     pop {{r3}}
     bx r3
@@ -2014,9 +2028,6 @@ def bases_blob():
 
 INIT = """
 after_import:
-    ldr r0, =ST
-    movs r1, #255
-    strb r1, [r0, #6]
 init:
     push {r4, lr}
     @ Records and FX bytes are authoritative across restarts. Never treat
