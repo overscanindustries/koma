@@ -4312,6 +4312,14 @@ async function serviceCard(dir, hash, shooting = false) {
       const recovered=f.result==='recovered';   // finished an interrupted installation: no whole copy was there to back up
       needBackup=!!prior && f.result==='installed';
       const empty=f.dst_before_size==='0' && f.dst_before_valid==='0' && f.dst_before_sum==='0x00000000';
+      if(recovered) {
+        // irom.py can recover only a missing, empty or partial file. sum_file counts whole words.
+        const n=Number(f.dst_before_size);
+        const backup=names.get('KOMABAK.BIN')?.sha;
+        const limit=Math.max(pkg.bytes,installData.previous.find(p=>p.sha256===backup)?.bytes || 0);
+        check(empty || (f.dst_before_valid==='0' && /^[1-9][0-9]*$/.test(f.dst_before_size) &&
+          n<limit && n%4===0 && /^0x[0-9a-f]{8}$/.test(f.dst_before_sum)),fail);
+      }
       check((f.result==='same' && matches('dst_before')) ||
         ((f.result==='installed' || recovered) && f.copy_rc==='0' && matches('dst') && (recovered || empty || needBackup)),fail);
     }
