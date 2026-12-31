@@ -645,7 +645,7 @@ class PhotosE2E(unittest.TestCase):
         br = self.bridge(empty=True)
         pg = self.page(br)
         self.wait(pg, "() => !!document.querySelector('[data-testid=photos-empty]')", 20)
-        self.assertEqual(pg.inner_text("[data-testid=photos-empty]").split("\n")[-1], "The card holds no photos.")
+        self.assertEqual(pg.inner_text("[data-testid=photos-empty]").split("\n")[-1], "No photos on this card.")
         self.assertEqual(pg.locator("[data-testid=import]").count(), 0)
         self.no_hscroll(pg)
 

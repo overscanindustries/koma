@@ -2,7 +2,7 @@
 
 **Summary.** The live view is a ring of three semi-planar YCbCr frames at `0x8470000` (640x244 visible, stride 672), rotated in the sensor VD interrupt at 30 fps. Stock movie mode resizes a ring frame to 320x240 and JPEG-encodes it 30 times a second; the USB link is high speed and moves about 4 MB/s on `RETR`. Stock firmware never runs the monitor in the USB state (state 9). Koma's `tether` keeps the camera in shooting state 2 with the cable in, and `liveview` pulls one frame per `-LVFR <mode>,<seq>` on the dead `-FDWL` record. As of 2026-11-08 both run on both bodies: live view at about 28-29 fps per pull in the self-test, 640x240 frames at about 12.9 fps, and an 11-minute Zoom session through a host webcam bridge.
 
-Tags: HW, EMU, STATIC, INFERRED, defined in [features](evidence-ledger.md). Addresses are firmware 2.40 runtime addresses.
+Tags: HW, EMU, STATIC, INFERRED, defined in [index](README.md). Addresses are firmware 2.40 runtime addresses.
 
 Related: [01 Hardware and memory map](01-hardware-and-memory-map.md), [04 Application architecture](04-application-architecture.md), [06 Image pipeline and color](06-image-pipeline-and-color.md), [07 USB protocol](07-usb-protocol.md) (command table, verbs, reply codes, `-CCTL` subcommands, Koma verbs), [10 Emulator and tooling](10-emulator-and-tooling.md), [11 Modification playbook](11-modification-playbook.md).
 
@@ -269,23 +269,23 @@ The `-KSET` busy window is most likely the command-outstanding flag `[0x1befc2]`
 
 ## Evidence
 
-- [analysis/liveview/frames/README.md](../../analysis/liveview/frames/README.md): ring geometry, rotation, VD sync, states, engines, memory
-- [analysis/liveview/encode/README.md](../../analysis/liveview/encode/README.md): JPEG engine, 193-byte header, movie mode, AVI measurements
-- [analysis/liveview/encode/avi-index-stats.json](../../analysis/liveview/encode/avi-index-stats.json): per-AVI frame sizes and rates
-- [analysis/liveview/speed/README.md](../../analysis/liveview/speed/README.md): USB link speed and `RETR` throughput
-- [analysis/liveview/usb/README.md](../../analysis/liveview/usb/README.md): sender, buffer, tDcx, dispatcher, data-phase gate, watchdog, PTP
-- [analysis/liveview/build/README.md](../../analysis/liveview/build/README.md): `-LVFR` build, replies, header, mode 2, emulator scenario
-- [analysis/webcam/MODE3.md](../../analysis/webcam/MODE3.md): mode 3, encoder limits, pixel aspect
-- [analysis/tether-feature/README.md](../../analysis/tether-feature/README.md): tether, `0x23a888`, detach path, file-slot use, LCD in state 9
-- [analysis/stall/ROOT-CAUSE.md](../../analysis/stall/ROOT-CAUSE.md): second-session stall, `-KSET` busy mechanism, post-shot live view
-- [analysis/hw-tests/RUNBOOK-2026-11-08.md](../../analysis/hw-tests/RUNBOOK-2026-11-08.md): stall A/B, self-test, mode 3, `--lcd-off` results
-- [analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md): spare self-test, Remote view, damaged shot, Zoom soak, battery
-- [analysis/hw-tests/2026-11-07-spare.md](../../analysis/hw-tests/2026-11-07-spare.md): 2026-11-07 main self-test (mode 2 in state 9, `RETR` rate)
-- [analysis/hw-tests/tether-debug/selftest-1.4-run1/report.md](../../analysis/hw-tests/tether-debug/selftest-1.4-run1/report.md): USB device speed (high)
-- [analysis/hw-tests/WEBAPP-WRITE-AUDIT.md](../../analysis/hw-tests/WEBAPP-WRITE-AUDIT.md): `-KSET` busy window
-- [analysis/usb-first-contact/README.md](../../analysis/usb-first-contact/README.md): first USB contact, unplug power-off
-- [analysis/peaking/README.md](../../analysis/peaking/README.md): VD task hook
-- [analysis/static-resident/README.md](../../analysis/static-resident/README.md): low-RAM gap and static resident block
-- [analysis/koma-0.4-candidate/README.md](../../analysis/koma-0.4-candidate/README.md): koma04 build with tether, liveview, stallfix
+- analysis/liveview/frames/README.md: ring geometry, rotation, VD sync, states, engines, memory
+- analysis/liveview/encode/README.md: JPEG engine, 193-byte header, movie mode, AVI measurements
+- analysis/liveview/encode/avi-index-stats.json: per-AVI frame sizes and rates
+- analysis/liveview/speed/README.md: USB link speed and `RETR` throughput
+- analysis/liveview/usb/README.md: sender, buffer, tDcx, dispatcher, data-phase gate, watchdog, PTP
+- analysis/liveview/build/README.md: `-LVFR` build, replies, header, mode 2, emulator scenario
+- analysis/webcam/MODE3.md: mode 3, encoder limits, pixel aspect
+- analysis/tether-feature/README.md: tether, `0x23a888`, detach path, file-slot use, LCD in state 9
+- analysis/stall/ROOT-CAUSE.md: second-session stall, `-KSET` busy mechanism, post-shot live view
+- analysis/hw-tests/RUNBOOK-2026-11-08.md: stall A/B, self-test, mode 3, `--lcd-off` results
+- analysis/hw-tests/RUNBOOK-2026-11-08-PM.md: spare self-test, Remote view, damaged shot, Zoom soak, battery
+- analysis/hw-tests/2026-11-07-spare.md: 2026-11-07 main self-test (mode 2 in state 9, `RETR` rate)
+- analysis/hw-tests/tether-debug/selftest-1.4-run1/report.md: USB device speed (high)
+- analysis/hw-tests/WEBAPP-WRITE-AUDIT.md: `-KSET` busy window
+- analysis/usb-first-contact/README.md: first USB contact, unplug power-off
+- analysis/peaking/README.md: VD task hook
+- analysis/static-resident/README.md: low-RAM gap and static resident block
+- analysis/koma-0.4-candidate/README.md: koma04 build with tether, liveview, stallfix
 - [tools/koma/features/liveview.py](../../tools/koma/features/liveview.py), [tether.py](../../tools/koma/features/tether.py), [stallfix.py](../../tools/koma/features/stallfix.py), [peaking.py](../../tools/koma/features/peaking.py)
 - [tools/komaset/bridge/README.md](../../tools/komaset/bridge/README.md), [tools/komacam/README.md](../../tools/komacam/README.md): host protocol handling and hardware notes

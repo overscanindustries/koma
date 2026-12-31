@@ -1,6 +1,6 @@
 # Koma app
 
-The Koma app is the browser interface for setup, camera settings, looks, photos, shooting and webcam.
+The Koma desktop app interface (Svelte + Vite) for setup, camera settings, looks, photos, tethered shooting, and webcam control.
 
 From this directory, install dependencies and start the development server:
 
@@ -8,6 +8,4 @@ From this directory, install dependencies and start the development server:
 npm ci && npm run dev
 ```
 
-Run `koma` or the [bridge](../komaset/bridge/README.md) alongside it.
-`npm run build` writes `dist/`, which is committed so installs do not need Node.
-See [screens and flows](FLOWS.md).
+Run `koma` or [`komabridge`](../komaset/bridge/README.md) alongside it. `npm run build` writes `dist/`, which is committed so installs do not need Node.

@@ -2,7 +2,7 @@
 
 **Summary.** Ricoh shipped ten GR DIGITAL application releases, 1.08 (2005-11) to 2.40 (2007-11); seven are recovered and verified (1.08, 1.09, 2.01, 2.02, 2.10, 2.31, 2.40), and 2.20, 2.21 and 2.30 have not been found. Every release is a full recompile and relink with more than 96% of functions unchanged after relocation, and the update code, USB command table, script engine, CA-1 decoder and the five tone tables are identical throughout. The firmware has no anti-downgrade check, and the GR DIGITAL belongs to Ricoh's ARM `*rflect3` family with the Caplio R3 and 500G wide, not with the M32R GR DIGITAL II.
 
-Tags: HW, EMU, STATIC, INFERRED, defined in [features](evidence-ledger.md). Addresses are runtime addresses in the named version; "2.40 =" gives the counterpart in 2.40.
+Tags: HW, EMU, STATIC, INFERRED, defined in [index](README.md). Addresses are runtime addresses in the named version; "2.40 =" gives the counterpart in 2.40.
 
 Related: [03 Firmware image and update format](03-firmware-image-and-update-format.md), [05 Settings and adjustment store](05-settings-and-adjustment-store.md), [06 Image pipeline and color](06-image-pipeline-and-color.md), [07 USB protocol](07-usb-protocol.md), [09 Recovery and failure modes](09-recovery-and-failure-modes.md), [11 Modification playbook](11-modification-playbook.md).
 
@@ -20,7 +20,7 @@ Related: [03 Firmware image and update format](03-firmware-image-and-update-form
 | 2.31 | 2007-04-20 | 2,187,168 (+7,356) | Ricoh: Vista host updater only. The image also carries 2.20 (N3:2, 0.3 EV bracket, RAW+JPEG quality, macro AF), 2.21 (Quick Review fix) and 2.30 (SEPIA, B&W/SEPIA contrast and sharpness, CL-BKT, Vista movie audio) | `STATIC` |
 | 2.40 | 2007-11-22 | 2,201,960 (+14,792) | B&W (TE) toning in SEPIA's slot; INFO DISP; FLASH EXPO. COMP; GT-1 tele converter; new `qrflect7` | `STATIC` |
 
-Missing: 2.20 (2006-11-22), 2.21 (2006-12-27), 2.30 (2007-03-30). Ricoh's archived download pages name the files, but no copy of their bodies turned up in Wayback and Common Crawl listings, Ricoh hosts, or web and code search (bounded negative; [analysis/fw-history/README.md](../../analysis/fw-history/README.md)). Their changes are seen only inside the 2.10 to 2.31 hop, and the 2.30/2.31 split cannot be recovered. Old SD cards are a possible source: the update leaves `qrflect3` and `qrflect7` in the card root.
+Missing: 2.20 (2006-11-22), 2.21 (2006-12-27), 2.30 (2007-03-30). Ricoh's archived download pages name the files, but no copy of their bodies turned up in Wayback and Common Crawl listings, Ricoh hosts, or web and code search (bounded negative; analysis/fw-history/README.md). Their changes are seen only inside the 2.10 to 2.31 hop, and the 2.30/2.31 split cannot be recovered. Old SD cards are a possible source: the update leaves `qrflect3` and `qrflect7` in the card root.
 
 ## 1. Packages and components
 
@@ -75,7 +75,7 @@ Counts come from masked matchers with different settings per hop, so rows compar
 | 2.40 FLASH EXPO. COMP | Two new OSD names, the only real ASCII additions in the whole ladder; ADJ value `0xd`; storage byte unknown | `STATIC` |
 | 2.40 GT-1 tele converter | Lens-position correction `0x719bc` gains a slot-1 path keyed on flag `0x23a8a0`; `qrflect7` newly writes store `+0x1ca8..0x1cb2` and `+0x1cd2`; no GT-1 label | `STATIC` |
 
-Addresses in the earlier versions, for re-diffing ([analysis/version-diff/1x](../../analysis/version-diff/1x/README.md), [2x](../../analysis/version-diff/2x/README.md)); all `STATIC` except the SIGMA reading, which is `INFERRED`:
+Addresses in the earlier versions, for re-diffing (analysis/version-diff/1x, 2x); all `STATIC` except the SIGMA reading, which is `INFERRED`:
 
 | Item | Earlier version | Later version |
 |---|---|---|
@@ -209,7 +209,7 @@ The version gate `0x27648` rejects a file only if its header bounds `+0x14`/`+0x
 | MakerNote tag `0x1003` | Unknown | 1 | 0 | | | `HW` |
 | Header build date | `qrflect3` `+0x18`, printed by the boot banner (`0x1e3ac`) | 2005-11-09 | 2007-10-24 | | | `STATIC` |
 
-Tag 2 and the version screen report the header. Koma firmware changes the format string (five bytes in generation 1) so that tag 2 comes from body bytes, which is why generation 1 reads `Rev024M` and generation 2 reads `240K2` (padded with NULs, copied into `PARAM.CUR` by the settings export, [analysis/koma-0.4-candidate/koma2-overlap.md](../../analysis/koma-0.4-candidate/koma2-overlap.md)) while `-VER` still reads 2.40. The `240K2` tag is observed on both bodies ([analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md)); the `-VER` entries for Koma follow from the unchanged header (`STATIC`). Different generation 2 builds can carry the same tag, so a photo cannot tell two builds apart ([analysis/sdhc/hw64/README.md](../../analysis/sdhc/hw64/README.md)). JPEG encoder structure is the same in 1.08 and 2.40 frames (`HW`).
+Tag 2 and the version screen report the header. Koma firmware changes the format string (five bytes in generation 1) so that tag 2 comes from body bytes, which is why generation 1 reads `Rev024M` and generation 2 reads `240K2` (padded with NULs, copied into `PARAM.CUR` by the settings export, analysis/koma-0.4-candidate/koma2-overlap.md) while `-VER` still reads 2.40. The `240K2` tag is observed on both bodies (analysis/hw-tests/RUNBOOK-2026-11-08-PM.md); the `-VER` entries for Koma follow from the unchanged header (`STATIC`). Different generation 2 builds can carry the same tag, so a photo cannot tell two builds apart (analysis/sdhc/hw64/README.md). JPEG encoder structure is the same in 1.08 and 2.40 frames (`HW`).
 
 ## 12. The Ricoh firmware family
 
@@ -223,7 +223,7 @@ Tag 2 and the version screen report the header. Koma firmware changes the format
 | `UNITY FILE` | `*_v*.frm` | M32R-like | | CX5, CX6, PX, GR DIGITAL IV | `INFERRED` |
 | `LENGTH=` header | `?LAUNCH3` | ARM little-endian | | G600, G700, G800 | `STATIC` |
 
-Relatives of GR 2.40 by two measures ([analysis/fw-hunt-wide/README.md](../../analysis/fw-hunt-wide/README.md), [analysis/sibling-arm-diff/README.md](../../analysis/sibling-arm-diff/README.md)):
+Relatives of GR 2.40 by two measures (analysis/fw-hunt-wide/README.md, analysis/sibling-arm-diff/README.md):
 
 | Relative | 24-byte window overlap / shared strings (10+ chars) | Identical-code share | Notes | Tag |
 |---|---|---|---|---|
@@ -249,9 +249,9 @@ GX8, R2 and GR share the driver library (`sdl_cc1/cc2/dma/jpg/mem/rsz/ven/aud/tm
 | 776 GR names transferred to 14 sibling images | `STATIC` |
 | Code does not transfer to the M32R generation; data tables and the store language do | `INFERRED` |
 
-**PARAM.DAT.** GX8 and R2 save and load the 4 KB settings block as `/ATA1/PARAM.DAT`. GX8 `0xb2b68` is not that code: it is the whole `U`-group adjust command handler (459 blocks). PARAM.DAT is two 14-instruction helpers it calls, save `0x102df4` and load `0x102e48` (R2: `0x1068e8`, `0x10693c`), reached by the tokens `UE020` (save), `UE021` (load) and `UE022` (reset, which rebuilds defaults and writes flash). Load copies the file over RAM `0x1b000` with no magic, size or checksum check and does not write flash. The GR counterpart, `0xd095c`, is the GR `U`-group handler and about 5.4 KB long; an earlier figure of 84 instructions was a Ghidra artifact from an unresolved Thumb `tbh` jump table. GR 2.40 contains no `PARAM.DAT` string, and the helpers are a short remove, create, write, close pattern over file primitives the GR already has, so the sibling offers command plumbing rather than reusable code ([analysis/param-dat-sibling/README.md](../../analysis/param-dat-sibling/README.md) section 6, `STATIC`). Koma's own `PARAM.DAT`/`PARAM.CUR` settings import and export is a package feature and shares no code with these helpers ([05](05-settings-and-adjustment-store.md)).
+**PARAM.DAT.** GX8 and R2 save and load the 4 KB settings block as `/ATA1/PARAM.DAT`. GX8 `0xb2b68` is not that code: it is the whole `U`-group adjust command handler (459 blocks). PARAM.DAT is two 14-instruction helpers it calls, save `0x102df4` and load `0x102e48` (R2: `0x1068e8`, `0x10693c`), reached by the tokens `UE020` (save), `UE021` (load) and `UE022` (reset, which rebuilds defaults and writes flash). Load copies the file over RAM `0x1b000` with no magic, size or checksum check and does not write flash. The GR counterpart, `0xd095c`, is the GR `U`-group handler and about 5.4 KB long; an earlier figure of 84 instructions was a Ghidra artifact from an unresolved Thumb `tbh` jump table. GR 2.40 contains no `PARAM.DAT` string, and the helpers are a short remove, create, write, close pattern over file primitives the GR already has, so the sibling offers command plumbing rather than reusable code (analysis/param-dat-sibling/README.md section 6, `STATIC`). Koma's own `PARAM.DAT`/`PARAM.CUR` settings import and export is a package feature and shares no code with these helpers ([05](05-settings-and-adjustment-store.md)).
 
-**Loader hook sites.** The same Thumb `bl` (`f000f86d`, right after `startup` returns in `MainCtrl`) exists in every checked image: GR 2.40, 2.31 and 2.01 `0x281ee`, GR 1.08 `0x281ce`, 500G wide 1.11 `0x27f5a`, R3 1.29 `0x28702`. The 6,272-byte Dcfs self-test island holds the same 16 functions in each (masked byte agreement 0.95 to 0.96 against GR 2.40) at GR 2.40 `0x56f80`, 2.31 `0x56e20`, 2.01 `0x56c24`, 1.08 `0x569ec`, 500G `0x54f00`, R3 `0x57f80`; no reference from outside reaches an island entry (bounded; computed calls unresolved) (`STATIC`, [analysis/master-firmware/README.md](../../analysis/master-firmware/README.md)). One module binary using only the service table loaded and ran on GR 2.40, 500G wide and R3 images in the emulator with the hooks relocated (file layer stubbed) (`EMU`).
+**Loader hook sites.** The same Thumb `bl` (`f000f86d`, right after `startup` returns in `MainCtrl`) exists in every checked image: GR 2.40, 2.31 and 2.01 `0x281ee`, GR 1.08 `0x281ce`, 500G wide 1.11 `0x27f5a`, R3 1.29 `0x28702`. The 6,272-byte Dcfs self-test island holds the same 16 functions in each (masked byte agreement 0.95 to 0.96 against GR 2.40) at GR 2.40 `0x56f80`, 2.31 `0x56e20`, 2.01 `0x56c24`, 1.08 `0x569ec`, 500G `0x54f00`, R3 `0x57f80`; no reference from outside reaches an island entry (bounded; computed calls unresolved) (`STATIC`, analysis/master-firmware/README.md). One module binary using only the service table loaded and ran on GR 2.40, 500G wide and R3 images in the emulator with the hooks relocated (file layer stubbed) (`EMU`).
 
 **Body differences.** Key matrix: 42 records in GR, 500G and R3, 31 in GX8 and R2. USB controller: external on GR, 500G and GX8, SoC block on R2 and R3. Lens: 28 mm prime on the GR, zooms elsewhere, CCD-shift anti-shake on R3. Strobe and flash hardware differ (`STATIC`). Shared: the updater, the Monitor hand-off, the file/pool/RTOS layer, the CPU1 transport and the store layout. Calibration values are per body: never copy them across bodies, since the layout is shared and the values are not. Running GR firmware on a sibling body, or the reverse, is unrealistic (`INFERRED`).
 
@@ -289,18 +289,18 @@ Koma cannot relink, so it takes the first, second, fourth and fifth patterns as 
 
 ## Evidence
 
-- [analysis/fw-history/README.md](../../analysis/fw-history/README.md): package inventory, Ricoh change notes, missing-release search
-- [analysis/version-diff/1x/README.md](../../analysis/version-diff/1x/README.md): 1.08 to 2.01 hops, silent changes, per-version addresses
-- [analysis/version-diff/2x/README.md](../../analysis/version-diff/2x/README.md): 2.01 to 2.31 hops, 2.30 SEPIA and contrast, settings-tail memset
-- [analysis/version-diff/240-and-ladder/README.md](../../analysis/version-diff/240-and-ladder/README.md): 2.31 to 2.40, marker ladder, update path and downgrade reading
-- [analysis/feature-code-map/README.md](../../analysis/feature-code-map/README.md): feature to code map
-- [analysis/emu-update-replay/README.md](../../analysis/emu-update-replay/README.md): update replay and the `qrflect7` stall
-- [analysis/fw-hunt-wide/README.md](../../analysis/fw-hunt-wide/README.md): family ISA table, closest relatives
-- [analysis/sibling-arm-diff/README.md](../../analysis/sibling-arm-diff/README.md): whole-program comparison, GR-only functions
-- [analysis/sibling-tone-tables/README.md](../../analysis/sibling-tone-tables/README.md): shared tone tables and store values
-- [analysis/master-firmware/README.md](../../analysis/master-firmware/README.md): loader hook sites, island, body differences
-- [analysis/param-dat-sibling/README.md](../../analysis/param-dat-sibling/README.md): PARAM.DAT in GX8 and R2, GR handler size
-- [analysis/downgrade-plan/](../../analysis/downgrade-plan/): scripts for the settings-literal and store-reader scans
-- [analysis/koma-0.4-candidate/koma2-overlap.md](../../analysis/koma-0.4-candidate/koma2-overlap.md): `Rev024M` and `240K2` format strings
-- [analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md): both bodies on generation 2 Koma firmware, build 2b
-- [analysis/sdhc/spare-test/PLAN.md](../../analysis/sdhc/spare-test/PLAN.md): restore test over generation 1 Koma firmware
+- analysis/fw-history/README.md: package inventory, Ricoh change notes, missing-release search
+- analysis/version-diff/1x/README.md: 1.08 to 2.01 hops, silent changes, per-version addresses
+- analysis/version-diff/2x/README.md: 2.01 to 2.31 hops, 2.30 SEPIA and contrast, settings-tail memset
+- analysis/version-diff/240-and-ladder/README.md: 2.31 to 2.40, marker ladder, update path and downgrade reading
+- analysis/feature-code-map/README.md: feature to code map
+- analysis/emu-update-replay/README.md: update replay and the `qrflect7` stall
+- analysis/fw-hunt-wide/README.md: family ISA table, closest relatives
+- analysis/sibling-arm-diff/README.md: whole-program comparison, GR-only functions
+- analysis/sibling-tone-tables/README.md: shared tone tables and store values
+- analysis/master-firmware/README.md: loader hook sites, island, body differences
+- analysis/param-dat-sibling/README.md: PARAM.DAT in GX8 and R2, GR handler size
+- analysis/downgrade-plan/: scripts for the settings-literal and store-reader scans
+- analysis/koma-0.4-candidate/koma2-overlap.md: `Rev024M` and `240K2` format strings
+- analysis/hw-tests/RUNBOOK-2026-11-08-PM.md: both bodies on generation 2 Koma firmware, build 2b
+- analysis/sdhc/spare-test/PLAN.md: restore test over generation 1 Koma firmware

@@ -539,7 +539,7 @@ class LooksE2E(unittest.TestCase):
         br.body.folder_entries.clear()
         pg = self.gallery(br)
         self.assertIn("Drawn on a sample photo.", pg.inner_text("[data-testid=looks-source]"))
-        self.assertIn("The card holds no photos.", pg.inner_text("[data-testid=looks-source]"))
+        self.assertIn("No photos on this card.", pg.inner_text("[data-testid=looks-source]"))
         self.assertEqual(pg.locator("[data-testid=photo-read-again]").count(), 0)   # nothing to read again
 
     def no_photos(self, br):

@@ -2,7 +2,7 @@
 
 The original GR DIGITAL (2005) pairs a main SoC (Ricoh "GR ENGINE", ARMv4T big-endian, Nucleus PLUS RTOS) that runs the application with a separate microcontroller, CPU1, that owns power, keys, zoom and the RTC. Firmware lives in a 32 MiB Samsung OneNAND split into Monitor, bad-block pool, main image, adjustment store, extended data and the `/IROM` file store. The application loads at `0x1c000` and runs code, data, stacks and the kernel pool below `0x422800`; image buffers start at `0x08000000` and peripherals sit at `0x10xxxxxx`-`0x12xxxxxx`. Most register meanings come from how the firmware uses them; only OneNAND (datasheet) and USB (M66592 register map) have external documentation. State as of 2026-11-08.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md). `HW` rows are 2.40 unless stated. Addresses are application runtime addresses unless stated. Related: [02 boot chain](02-boot-chain-and-monitor.md), [03 image format](03-firmware-image-and-update-format.md), [04 application](04-application-architecture.md), [05 settings and store](05-settings-and-adjustment-store.md), [07 USB](07-usb-protocol.md), [10 emulator](10-emulator-and-tooling.md), [address index](address-index.md).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md). `HW` rows are 2.40 unless stated. Addresses are application runtime addresses unless stated. Related: [02 boot chain](02-boot-chain-and-monitor.md), [03 image format](03-firmware-image-and-update-format.md), [04 application](04-application-architecture.md), [05 settings and store](05-settings-and-adjustment-store.md), [07 USB](07-usb-protocol.md), [10 emulator](10-emulator-and-tooling.md), [address index](address-index.md).
 
 ## Key addresses
 
@@ -345,22 +345,22 @@ Five USB handlers (`RETR` `0xcc434`, `-NLST` `0xcc970`, `-VER` `0xccb5c`, `-INFO
 
 ## Evidence
 
-- [../../analysis/monitor-recovery/capture-analysis/analysis.json](../../analysis/monitor-recovery/capture-analysis/analysis.json) (flash capture: Monitor window, main comparison, extended data, record format)
-- [../../analysis/map-validation/](../../analysis/map-validation/) (`unknown-classification-summary.json`, `table-targets-not-in-map.json`, `callvia_sites.json`, `emu-check.json`)
-- [../../analysis/koma-0.1/hw/](../../analysis/koma-0.1/hw/) (`KOMALOG-boot2.TXT`, `KOMALOG-v04-boot.TXT`, `KOMALOG-crash1.TXT`: SVC mode, SP, pool, SMC, CP15, timer counter) and [../../analysis/koma-0.1/telemetry.md](../../analysis/koma-0.1/telemetry.md)
-- [../../analysis/colour-research/probe2/KOMALOG.TXT](../../analysis/colour-research/probe2/KOMALOG.TXT) (76,800 B pool, resident `0x3c7d64`)
-- [../../analysis/koma-0.1/colourprobe.md](../../analysis/koma-0.1/colourprobe.md) (image engine liveness)
-- [../../analysis/module-loader/README.md](../../analysis/module-loader/README.md) (cave, loader, hook)
-- [../../analysis/sdhc/controller/README.md](../../analysis/sdhc/controller/README.md) (SD host, stock init)
-- [../../analysis/sdhc/probe/README.md](../../analysis/sdhc/probe/README.md), [../../analysis/sdhc/probe/hw/SDPROBE-spare-2026-11-07.TXT](../../analysis/sdhc/probe/hw/SDPROBE-spare-2026-11-07.TXT) (CMD8 probe)
-- [../../analysis/sdhc/driver/README.md](../../analysis/sdhc/driver/README.md) (generation 2 Koma firmware, build 2b, island usage)
-- [../../analysis/sdhc/bundle/README.md](../../analysis/sdhc/bundle/README.md) (static resident block)
-- [../../analysis/hw-tests/2026-11-07-spare.md](../../analysis/hw-tests/2026-11-07-spare.md) (64 GB, static resident, RTC battery pull), [../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md) (both bodies on generation 2 + koma04w)
-- [../../archive/STATUS.md](../../archive/STATUS.md) section 1 (restore of official 2.40 on the spare)
-- [../../analysis/usb-first-contact/README.md](../../analysis/usb-first-contact/README.md), [../../analysis/spare-usb/README.md](../../analysis/spare-usb/README.md) (USB IDs, `-VER`, `diaset`, spare JPEG tags, AVI format)
-- [../../analysis/liveview/usb/README.md](../../analysis/liveview/usb/README.md) (USB controller use)
-- [../../analysis/vbus-shutter/README.md](../../analysis/vbus-shutter/README.md) (pin `0x38`, CA-1 decoder)
-- [../../analysis/secondary-camera-timer/verification-summary.json](../../analysis/secondary-camera-timer/verification-summary.json), [../../analysis/gpio43-irq-contract/verification-summary.json](../../analysis/gpio43-irq-contract/verification-summary.json)
-- [../../analysis/resize-completion/](../../analysis/resize-completion/) (JPEG/DMA completion chain)
-- [../../archive/research/hardware-components.md](../../archive/research/hardware-components.md) (datasheet comparison, components, sensor match)
-- [../../tools/grdemu/periph.py](../../tools/grdemu/periph.py), [../../tools/secondary_camera_timer.py](../../tools/secondary_camera_timer.py), [../../tools/supplied_gpio_irq.py](../../tools/supplied_gpio_irq.py), [../../tools/make_monitor_elf.py](../../tools/make_monitor_elf.py), [../../tools/grd_firmware.py](../../tools/grd_firmware.py), [../../tools/koma/linker.py](../../tools/koma/linker.py)
+- ../../analysis/monitor-recovery/capture-analysis/analysis.json (flash capture: Monitor window, main comparison, extended data, record format)
+- ../../analysis/map-validation/ (`unknown-classification-summary.json`, `table-targets-not-in-map.json`, `callvia_sites.json`, `emu-check.json`)
+- ../../analysis/koma-0.1/hw/ (`KOMALOG-boot2.TXT`, `KOMALOG-v04-boot.TXT`, `KOMALOG-crash1.TXT`: SVC mode, SP, pool, SMC, CP15, timer counter) and ../../analysis/koma-0.1/telemetry.md
+- ../../analysis/colour-research/probe2/KOMALOG.TXT (76,800 B pool, resident `0x3c7d64`)
+- ../../analysis/koma-0.1/colourprobe.md (image engine liveness)
+- ../../analysis/module-loader/README.md (cave, loader, hook)
+- ../../analysis/sdhc/controller/README.md (SD host, stock init)
+- ../../analysis/sdhc/probe/README.md, ../../analysis/sdhc/probe/hw/SDPROBE-spare-2026-11-07.TXT (CMD8 probe)
+- ../../analysis/sdhc/driver/README.md (generation 2 Koma firmware, build 2b, island usage)
+- ../../analysis/sdhc/bundle/README.md (static resident block)
+- ../../analysis/hw-tests/2026-11-07-spare.md (64 GB, static resident, RTC battery pull), ../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md (both bodies on generation 2 + koma04w)
+- ../../archive/STATUS.md section 1 (restore of official 2.40 on the spare)
+- ../../analysis/usb-first-contact/README.md, ../../analysis/spare-usb/README.md (USB IDs, `-VER`, `diaset`, spare JPEG tags, AVI format)
+- ../../analysis/liveview/usb/README.md (USB controller use)
+- ../../analysis/vbus-shutter/README.md (pin `0x38`, CA-1 decoder)
+- ../../analysis/secondary-camera-timer/verification-summary.json, ../../analysis/gpio43-irq-contract/verification-summary.json
+- ../../analysis/resize-completion/ (JPEG/DMA completion chain)
+- ../../archive/research/hardware-components.md (datasheet comparison, components, sensor match)
+- ../../tools/grdemu/periph.py, ../../tools/secondary_camera_timer.py, ../../tools/supplied_gpio_irq.py, ../../tools/make_monitor_elf.py, ../../tools/grd_firmware.py, [../../tools/koma/linker.py](../../tools/koma/linker.py)

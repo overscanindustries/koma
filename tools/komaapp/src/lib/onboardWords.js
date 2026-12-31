@@ -1,9 +1,4 @@
-// Every user-facing string of setup, Install and Update Koma, in one place for the copy audit. Voice:
-// Style: object as subject, imperative steps, past tense for done, "the camera", no reassurance).
-// The on-camera procedure strings cite their sources in SOURCES below; they show under Details on each screen.
-// Two file names appear outside Details on purpose, each because the name is the instruction: the update file a card
-// refusal names ("The card holds QRFLECT7.") and a file the user must delete on the download route ("The card still
-// holds KOMALOG.TXT.").
+// User-facing copy for Koma app setup, install, and update.
 
 import {EARLIER_BUILD, INSTALLED} from './words.js';
 
@@ -31,8 +26,8 @@ export const W = {
   // Welcome, by what the camera runs (st.cam.kind): stock (or no camera yet), the Koma firmware without Koma's file, Koma
   welcome: {
     lead: 'Koma gives the' + NB + 'GR' + NB + 'DIGITAL 21 looks, snap focus, focus peaking and large SD cards.',
-    lines: ['The Koma firmware goes on the camera once. Everything else is one file on the card.',
-      'The card goes in this computer twice. The camera writes for 2 to 3' + NB + 'minutes in between.'],
+    lines: ['Koma firmware installs once. Future updates only replace the Koma package.',
+      'You’ll put the SD card in your computer twice, with a 2 to 3' + NB + 'minute update on the camera in between.'],
     linesKomaFw: ['The Koma firmware is already on this camera. Setup puts Koma’s file on the card.'],
     linesKoma: ['Koma is on this camera.', 'Setup backs up its settings, then picks the look it starts with.'],
     need: 'You need',
@@ -60,7 +55,7 @@ export const W = {
     wrongFirmwareLine: 'Ricoh’s own update to 2.40 comes first.',
     noPhotoLead: 'Take one photo with the camera.',
     noPhotoLines: ['Unplug the cable, take the photo, then plug the cable in again.'],
-    noPhoto: 'The card holds no photo.',
+    noPhoto: 'No photos on this card.',
     tagUnknownLead: 'Take a new photo with the camera.',
     tagUnknown: 'Koma could not read the firmware from the newest photo.',
     backupNote: 'The settings file is kept in this browser and saved as a download on Continue.',
@@ -87,7 +82,7 @@ export const W = {
     whyNot: {
       dcim: 'This is the DCIM folder. Choose the top level of the card.',
       'not-card': 'This folder is not the top level of a camera card. Choose the card itself.',
-      'update-files': names => 'The card holds ' + names.join(' and ') + '. The camera would read it during the update. Remove it, then choose the card again.',
+      'update-files': names => 'Remove ' + names.join(' and ') + ' from the card first, then choose the card again.',
       permission: 'Koma cannot write to this folder. Choose the card again and allow changes.',
       full: 'The card is full. Keep it out of the camera. Use a clean card or inspect it before retrying.',
       write: 'Writing stopped. Keep the card out of the camera. Check it before retrying.',
@@ -96,12 +91,12 @@ export const W = {
       still: names => 'The card still holds ' + names.join(' and ') + '. Delete it, then choose the card again.',
       fetch: 'This computer could not prepare the files. Restart Koma, then try again.',
       'irom-bad-backup': 'The previous Koma backup is missing or does not match the report. Keep the card unchanged.',
-      'irom-none': 'The card has no finished record from the installer. Keep it out of the camera. Go back and prepare the card again to resume.',
+      'irom-none': 'The install didn’t finish. Keep the card out of the camera, go back, and prepare the card again to resume.',
       'irom-unmounted': 'The camera’s internal memory could not be opened. Nothing was written to it. Go back and choose On this card.',
       'irom-restored': 'The new copy failed, so the camera put your previous Koma back. You can keep using it, or go back and write the card again.',
       'irom-verify': 'The new copy failed and there is no usable copy in the camera. Go back and write the card again.',
       'irom-backup': 'The camera could not use KOMABAK.BIN on the card. Nothing in the camera changed. Go back and write the card again.',
-      'irom-unknown': 'The camera holds a Koma file that the installer cannot identify. Nothing in the camera changed. If you saved KOMABAK.BIN, copy it to the card, then go back and write the card again. Without it, choose On this card.',
+      'irom-unknown': 'Koma found an unrecognized install in the camera. Nothing changed. If you saved KOMABAK.BIN, copy it to the card, go back, and write the card again—or choose On this card.',
       'irom-refused': 'The installer did not copy Koma. Go back and write the card again.',
     },
     // a browser without the File System Access API (every card job writes one file)
@@ -121,7 +116,7 @@ export const W = {
     stockChoose: 'Choose Ricoh’s file',
     stockChecking: 'Checking the file.',
     stockBad: 'This is not Ricoh’s GR' + NB + 'DIGITAL 2.40 update file.',
-    nothing: 'The card needs nothing.',
+    nothing: 'This card is already ready.',
   },
 
   oncamera: {
@@ -129,10 +124,10 @@ export const W = {
     flash: [
       {lead: 'Put the card back in the camera.', lines: ['Keep the camera off and the USB cable out.']},
       {lead: 'Set the mode dial to Movie.', lines: ['Hold the unlock button and turn the dial.']},
-      {lead: 'Press and hold ▲ and the enlarged view button.', lines: ['Keep holding both.']},
-      {lead: 'Press and hold the playback button as well.', lines: ['Hold all three until the screen lights.']},
-      {lead: 'Release all three buttons.', lines: ['Wait 5 seconds. The screen shows the update question.']},
-      {lead: 'Press ▶, then MENU/OK.', lines: ['▶ answers yes. MENU/OK confirms.']},
+      {lead: 'Press and hold ▲ Flash and Zoom +.', lines: ['Keep holding both.']},
+      {lead: 'Press and hold ▶ Playback as well.', lines: ['Hold all three until the screen lights up.']},
+      {lead: 'Release all three buttons.', lines: ['Wait about 5 seconds until the update prompt appears.']},
+      {lead: 'Press RIGHT, then MENU/OK.', lines: ['RIGHT selects Yes. MENU/OK starts the update.']},
       {lead: 'Do not touch the camera while the lamp blinks.', lines: []},
       {lead: 'When the lamp has stopped, turn the camera off.', lines: ['Set the mode dial back to Still Image.']},
     ],
@@ -144,7 +139,7 @@ export const W = {
     backIrom: {lead: 'Put a card in the camera.', lines: ['Keep the camera off. Koma now starts from the camera’s internal memory.']},
     // the write, named as its phase on the status line (with its elapsed counter)
     writing: {install: 'Writing the Koma firmware', official: 'Writing the official firmware'},
-    takes: 'The camera takes 2 to 3' + NB + 'minutes.',
+    takes: 'This takes about 2 to 3' + NB + 'minutes.',
     rule: 'Keep the camera on. Do not open the battery cover.',
     lampStopped: 'The lamp has stopped',
     stopHere: 'Stop here',
@@ -164,7 +159,7 @@ export const W = {
     official: 'The official firmware is running.',
     noKoma: 'Koma did not start on the camera. Check that the card is in it, then turn the camera off and on.',
     otherBuild: 'The camera started another Koma build. Check that the card is in it, then turn the camera off and on.',
-    incomplete: 'Koma’s start record on the card is incomplete. Turn the camera off and on.',
+    incomplete: 'Koma didn’t finish starting. Turn the camera off and back on.',
     noNewPhoto: 'No new photo on the card. Take one photo, then read again.',
     stillKoma: 'The newest photo was made by the Koma firmware. Go through the steps on the camera again.',
     readAgain: 'Read again',
@@ -210,33 +205,9 @@ export const W = {
     installEffect: 'Backs up the settings, then writes the card in this computer.',
     official: 'Return to official firmware',
     officialEffect: 'Writes Ricoh’s 2.40 firmware to the card. The camera then runs without Koma.',
-    officialUntried: 'This return has been tested on the first Koma firmware only.',
     restart: 'Run setup from the start',
     resume: {wizard: 'Continue setup', koma: 'Continue setup', update: 'Continue the update', official: 'Continue the return'},
     resumeLine: {update: 'An update was left part way.', official: 'A return to official firmware was left part way.'},
     noPackage: 'This computer has no Koma file to install.',
-  },
-};
-
-// Sources for every on-camera step, shown under Details (tag: HW proven on a camera, STATIC traced from the firmware
-// or Ricoh's documents, U not traced or not verified).
-export const SOURCES = {
-  flash: [
-    ['Ricoh, GR DIGITAL firmware update procedure, card-reader method, step 4 (firmware/pc-software/docs-update-pages)', 'STATIC'],
-    ['Ricoh, same procedure, step 4: mode selector to Movie; camera manual p. 16: hold the unlock button while turning the mode dial', 'STATIC'],
-    ['Ricoh, same procedure, step 5: Flash/Up arrow and Enlarged view buttons; the update gate reads UP (0xb) and TELE (0xf)', 'HW'],
-    ['Ricoh, same procedure, step 5: hold Playback until the LCD lights; held 3 s', 'HW'],
-    ['Release the held keys first (0x513c0 sends nothing while two keys are down; Playback held past 300 polls powers off); release, wait 5 s. Screen 0x18 asks whether to update; its wording has never been recorded (the update screens were never rendered): not verified', 'U'],
-    ['On screen 0x18 RIGHT sets yes and releasing MENU/OK answers; the first destructive operation follows, and no cancel exists after the prompt: RIGHT, then MENU/OK', 'HW'],
-    ['The green lamp blinks for about 2 to 3 minutes. Ricoh updater dialog: the AF and flash lamps blink, never cut the power while the lamp blinks. Continue is offered after 2:30.', 'HW'],
-    ['Ricoh updater dialog: playback appears after about 2 minutes, so the camera is on when the lamp stops (success has no update screen; power off with POWER if still on). Camera manual p. 16 (mode dial, Still Image mode)', 'STATIC'],
-  ],
-  card2: ['docs/install.md section 2: flash QRFLECT3 alone, then delete it and copy GRMOD.BIN to the card root. One card holding both flashed and then ran the module once: one observation, not the documented procedure', 'STATIC'],
-  connect: ['Plug order: the camera on first, then USB (komabridge README); confirmation reads KOMALOG.TXT over USB (RETR): the build id and STAGE 3', 'HW'],
-  irom: ['The installer as GRMOD.BIN and the package as KOMAPKG.BIN on a 2 GB card, one start, then IROMINST.TXT: result=installed, dst_valid=1, end=1. Not yet run on a camera', 'EMU'],
-  card: ['Card files at the top level (Ricoh procedure step 3; the loader reads /ATA1/GRMOD.BIN). Install: QRFLECT3 alone, then GRMOD.BIN on a second trip (docs/install.md section 2)', 'STATIC'],
-  official: {
-    1: ['Official 2.40 QRFLECT3 over the loader Koma firmware (flash-1) by the same keyed power-on, then a normal boot and a photo tagged Rev0240', 'HW'],
-    other: ['Official 2.40 QRFLECT3 by the same keyed power-on: observed over the loader Koma firmware (flash-1) only. Over the SDHC Koma firmware: not verified', 'U'],
   },
 };

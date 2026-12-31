@@ -1,9 +1,7 @@
-"""Every word the launcher shows, in one place for the copy audit.
+"""User-facing strings for the Koma launcher, tray menu, and CLI.
 
-Voice: the Koma app's. Object as subject, one fact per line, no exclamation, no
-reassurance, sentence case; menu lines and labels take no terminal period, sentences in the startup window do. The
-camera's own strings keep the camera's spelling (GR DIGITAL, USB CONNECTION, ORIGINAL). No surface names the
-launcher's parts (the bridge, komacam): people see Koma, the camera and the webcam. Part names stay in the logs.
+Camera strings keep the camera's own labels (GR DIGITAL, USB CONNECTION, ORIGINAL).
+Internal component names (komabridge, komacam) stay in logs.
 """
 from __future__ import annotations
 

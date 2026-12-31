@@ -235,7 +235,7 @@ const importedOf = (c, n) => (n ? c + ' of ' + n + ' imported.' : 'Nothing was i
 export const PHOTOS = {
   title: 'Photos',
   reading: 'Reading the card.',
-  empty: {label: 'No photos', text: 'The card holds no photos.'},
+  empty: {label: 'No photos', text: 'No photos on this card.'},
   // Busy: the bridge answers 409 remote_on / webcam_on; the holder is named from GET /status. The one BUSY map above.
   busy: BUSY,
   readError: {camera: 'The camera did not answer. The card was not read.', read: 'The card could not be read.'},
@@ -272,10 +272,10 @@ export const PHOTOS = {
     done: n => (n === 1 ? 'Imported 1 photo. The copy matches the card.' : 'Imported ' + n + ' photos. Every copy matches the card.'),
     nothing: 'Nothing new to import.',
     // A count that starts a clause keeps its verb on its line (no-break space).
-    incomplete: s => (s === 1 ? '1 was still being written on the camera.' : s + ' were still being written on the camera.'),
-    unreadable: s => (s === 1 ? '1 could not be read from the card.' : s + ' could not be read from the card.'),
+    incomplete: s => (s === 1 ? '1\u00a0photo was still saving on the camera.' : s + '\u00a0photos were still saving on the camera.'),
+    unreadable: s => (s === 1 ? '1\u00a0photo could not be read from the card.' : s + '\u00a0photos could not be read from the card.'),
     // Details
-    already: a => (a === 1 ? '1 was already in the folder.' : a + ' were already in the folder.'),
+    already: a => (a === 1 ? '1\u00a0photo was already in the folder.' : a + '\u00a0photos were already in the folder.'),
     renamedAs: (name, as) => name + ' was saved as ' + as + '.',
     skipped: {
       incomplete: name => name + ' was still being written on the camera.',

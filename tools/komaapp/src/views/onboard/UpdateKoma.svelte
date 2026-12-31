@@ -130,7 +130,6 @@
       <button class="btn quiet danger" type="button" onclick={official} data-testid="update-official">{W.update.official}</button>
       <div class="effect">
         <p class="small">{W.update.officialEffect}</p>
-        {#if untried}<p class="small" data-testid="update-untried">{W.update.officialUntried}</p>{/if}
       </div>
     </div>
   {/if}

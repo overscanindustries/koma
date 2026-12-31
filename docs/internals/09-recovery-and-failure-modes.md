@@ -2,7 +2,7 @@
 
 **Summary.** Three recoveries have run on a camera. Pulling the card recovers from a hanging card module. A normal keyed update with Ricoh's official 2.40 `QRFLECT3` put a generation 1 body back on stock firmware (spare, 2026-11-07). A package in internal memory (`/IROM/GRMOD.BIN`, generation 2 Koma firmware) changes the first rule: pulling the card no longer bypasses it, and the documented way out of a bad `/IROM` package has run only in the emulator. The flash-level safety net has never run on a camera: interrupted updates, invalid main info and the Monitor's card RAM loader. In the emulator, the original Monitor 1.00 and application 2.40 code recover from 35 of 35 interrupted-update cuts by loading the official file from the card. Recovery from a flash that does not boot is unproven on hardware.
 
-Tags: HW, EMU, STATIC, INFERRED, defined in [features](evidence-ledger.md).
+Tags: HW, EMU, STATIC, INFERRED, defined in [index](README.md).
 
 "Model" means the emulator with supplied CPU1 replies, keys, card and file APIs, GPIO levels, ECC behaviour and failure outcomes; raw spare/ECC bytes and flash above the captured range are synthetic. Addresses are firmware 2.40 runtime addresses unless marked Monitor.
 
@@ -303,7 +303,7 @@ The main camera's stock dump script produced `IROM.DAT` of 6,736,896 bytes: 13,0
 | Factory-bad marker alone | Read succeeds; the raw reader does not skip marked blocks | `EMU` |
 | Full script route with a read error | Exact prefix written and closed, but the script handler returns 0 | `EMU` |
 
-The file cannot tell the two causes apart; it keeps only three packed metadata bytes per sector. A first failure at the next block is plausible, but the alignment alone does not prove a bad block, an ECC error or a power loss (`INFERRED`). The captured part still holds the official main body (block `0xd`), the official header (block `0x3c`, sector `0x7e`), the store (block `0x3d`, starting `0xAA`) and the complete Monitor (`HW`). A future dump must be at least 4,094,976 bytes (`0x3e × 128 × 516`) to include block `0x3d`; blocks `0x54+` change on every boot and are not comparable. The dump routine is read-only for flash, but the restore token `UE104` and a whole-device erase sit one byte away from the dump opcodes (`STATIC`). A bounded per-sector status reader exists ([`tools/capture_diagnostic/range.c`](../../tools/capture_diagnostic/range.c)) and has never run on a camera.
+The file cannot tell the two causes apart; it keeps only three packed metadata bytes per sector. A first failure at the next block is plausible, but the alignment alone does not prove a bad block, an ECC error or a power loss (`INFERRED`). The captured part still holds the official main body (block `0xd`), the official header (block `0x3c`, sector `0x7e`), the store (block `0x3d`, starting `0xAA`) and the complete Monitor (`HW`). A future dump must be at least 4,094,976 bytes (`0x3e × 128 × 516`) to include block `0x3d`; blocks `0x54+` change on every boot and are not comparable. The dump routine is read-only for flash, but the restore token `UE104` and a whole-device erase sit one byte away from the dump opcodes (`STATIC`). A bounded per-sector status reader exists (`tools/capture_diagnostic/range.c`) and has never run on a camera.
 
 ## 12. Other failure modes
 
@@ -363,24 +363,24 @@ The file cannot tell the two causes apart; it keeps only three packed metadata b
 
 ## Evidence
 
-- [analysis/flash-failure-real-monitor/README.md](../../analysis/flash-failure-real-monitor/README.md): 35/35 interrupted-update matrix, torn models, bad blocks, battery gate, conditions that stop recovery
-- [analysis/monitor-boot-decisions/emulated-boot-decisions.json](../../analysis/monitor-boot-decisions/emulated-boot-decisions.json): 15 Monitor boot-decision scenarios
-- [analysis/monitor-recovery/](../../analysis/monitor-recovery/): Monitor boot, card loader, updater and writer analysis
-- [analysis/monitor-reinstall/report.json](../../analysis/monitor-reinstall/report.json): layer C reinstall cases and initial conditions
-- [analysis/ram-application-lifecycle/verification-summary.json](../../analysis/ram-application-lifecycle/verification-summary.json): RAM rescue round trip
-- [analysis/captured-monitor-emulation/verification-summary.json](../../analysis/captured-monitor-emulation/verification-summary.json): captured Monitor RAM boot
-- [analysis/emu-update-replay/README.md](../../analysis/emu-update-replay/README.md): emulated 1.08 → 2.40 update replay
-- [analysis/dump-boundary-audit/boundary-report.json](../../analysis/dump-boundary-audit/boundary-report.json), [emulated-captured-boundary.json](../../analysis/dump-boundary-audit/emulated-captured-boundary.json): partial dump length and injected causes
-- [analysis/flash-review/REVIEW.md](../../analysis/flash-review/REVIEW.md): dump coverage and acceptance size
-- [analysis/spare-poweron-diag/README.md](../../analysis/spare-poweron-diag/README.md): lens-out diagnosis, battery tables, torn-store analysis
-- [analysis/usb-first-contact/README.md](../../analysis/usb-first-contact/README.md): official 1.08 → 2.40 update on the spare; `/IROM` unchanged across it
-- [analysis/module-loader/README.md](../../analysis/module-loader/README.md): card-module loader; restore over generation 1 on the spare
-- [analysis/sdhc/irom-fallback/README.md](../../analysis/sdhc/irom-fallback/README.md): `/IROM` fallback, card-wins rule, kill switch, failure modes
-- [analysis/sdhc/driver/README.md](../../analysis/sdhc/driver/README.md): generation 2 Koma firmware, build 2b `open_both`, `/IROM` mount fix, install/restore cycle
-- [analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md](../../analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md): build 2b install → restore cycle
-- [analysis/sdhc/spare-test/modules/README.md](../../analysis/sdhc/spare-test/modules/README.md): `/IROM` installer modes (install, same, list, remove) and proofs
-- [analysis/sdhc/diag/README.md](../../analysis/sdhc/diag/README.md): `irodump`, the installer variant used on the cameras
-- [analysis/hw-tests/2026-11-07-spare.md](../../analysis/hw-tests/2026-11-07-spare.md): generation 2 Koma firmware, build 2b on the spare; 64 GB card rule; `/IROM` load
-- [analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md): `/IROM` installs on both bodies, loader precedence, damaged shot during a card read
-- [analysis/sdhc/widefs/ROOT-NLST-64GB.md](../../analysis/sdhc/widefs/ROOT-NLST-64GB.md): `-NLST /EXT0` hang on 64 GB FAT32
-- [tools/capture_diagnostic/range.c](../../tools/capture_diagnostic/range.c): per-sector dump status reader (never run on a camera)
+- analysis/flash-failure-real-monitor/README.md: 35/35 interrupted-update matrix, torn models, bad blocks, battery gate, conditions that stop recovery
+- analysis/monitor-boot-decisions/emulated-boot-decisions.json: 15 Monitor boot-decision scenarios
+- analysis/monitor-recovery/: Monitor boot, card loader, updater and writer analysis
+- analysis/monitor-reinstall/report.json: layer C reinstall cases and initial conditions
+- analysis/ram-application-lifecycle/verification-summary.json: RAM rescue round trip
+- analysis/captured-monitor-emulation/verification-summary.json: captured Monitor RAM boot
+- analysis/emu-update-replay/README.md: emulated 1.08 → 2.40 update replay
+- analysis/dump-boundary-audit/boundary-report.json, emulated-captured-boundary.json: partial dump length and injected causes
+- analysis/flash-review/REVIEW.md: dump coverage and acceptance size
+- analysis/spare-poweron-diag/README.md: lens-out diagnosis, battery tables, torn-store analysis
+- analysis/usb-first-contact/README.md: official 1.08 → 2.40 update on the spare; `/IROM` unchanged across it
+- analysis/module-loader/README.md: card-module loader; restore over generation 1 on the spare
+- analysis/sdhc/irom-fallback/README.md: `/IROM` fallback, card-wins rule, kill switch, failure modes
+- analysis/sdhc/driver/README.md: generation 2 Koma firmware, build 2b `open_both`, `/IROM` mount fix, install/restore cycle
+- analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md: build 2b install → restore cycle
+- analysis/sdhc/spare-test/modules/README.md: `/IROM` installer modes (install, same, list, remove) and proofs
+- analysis/sdhc/diag/README.md: `irodump`, the installer variant used on the cameras
+- analysis/hw-tests/2026-11-07-spare.md: generation 2 Koma firmware, build 2b on the spare; 64 GB card rule; `/IROM` load
+- analysis/hw-tests/RUNBOOK-2026-11-08-PM.md: `/IROM` installs on both bodies, loader precedence, damaged shot during a card read
+- analysis/sdhc/widefs/ROOT-NLST-64GB.md: `-NLST /EXT0` hang on 64 GB FAT32
+- tools/capture_diagnostic/range.c: per-sector dump status reader (never run on a camera)

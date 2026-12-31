@@ -2,7 +2,7 @@
 
 **Summary.** Firmware 2.40 contains a text-script interpreter (25 commands, task `tScript`) that runs `SCRIPT.MG1` from the card or `/IROM` at power-on and can inject keys and dial positions. Its `adjcom` command feeds five-character tokens to the adjustment command engine `0x54164`, which reads and writes memory, commits the adjustment store and can copy flash to the card; a stock two-line dump script produced a partial flash image on the main body (HW 2026-11-06); no other script has run on a camera. A separate service terminal (`r`, `w`, `d`, `x`, `ds`, …) sits behind a second USB line handler reached by a boot key combination and has never been exercised on hardware; no service-terminal or key-macro script has run on a camera. The Koma `/IROM/GRMOD.BIN` package is not written by any script command: it is written by a card module installer (see [Script commands](#commands)). The factory adjustment loader (`NADJ0001.ADJ`) needs a key combination at every boot, so it is a development path; Koma's delivery route is the flash loader plus the `GRMOD.BIN` package.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md). Addresses are firmware 2.40 runtime addresses (payload offset + `0x1c000`; file offset + `0x1be00`).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md). Addresses are firmware 2.40 runtime addresses (payload offset + `0x1c000`; file offset + `0x1be00`).
 
 Related chapters: [05 settings and adjustment store](05-settings-and-adjustment-store.md), [06 image pipeline and color](06-image-pipeline-and-color.md), [07 USB protocol](07-usb-protocol.md), [02 boot chain and Monitor](02-boot-chain-and-monitor.md), [03 firmware image and update format](03-firmware-image-and-update-format.md), [09 recovery and failure modes](09-recovery-and-failure-modes.md).
 
@@ -90,7 +90,7 @@ A parse failure skips to the next token; a handler failure, `end` or `poff` stop
 
 Supersedes the earlier reading that `install` copies `/ATA1/SCRIPT.MG1` to `/IROM/SCINST.TST`. `install`/`uninstall` do not load native code.
 
-The Koma `/IROM/GRMOD.BIN` package is not installed with `install`: that command's file names are fixed (`SCINST.TST` to `/IROM/SCRIPT.MG1`). The package is written by the card module `irominstall.grmod`, run as the card's `GRMOD.BIN` with the package beside it as `KOMAPKG.BIN`; it copies, reads back and compares, and `KOMARM.TXT` beside it makes it delete the `/IROM` copy instead (HW 2026-11-08 both bodies; [analysis/sdhc/spare-test/modules/README.md](../../analysis/sdhc/spare-test/modules/README.md)).
+The Koma `/IROM/GRMOD.BIN` package is not installed with `install`: that command's file names are fixed (`SCINST.TST` to `/IROM/SCRIPT.MG1`). The package is written by the card module `irominstall.grmod`, run as the card's `GRMOD.BIN` with the package beside it as `KOMAPKG.BIN`; it copies, reads back and compares, and `KOMARM.TXT` beside it makes it delete the `/IROM` copy instead (HW 2026-11-08 both bodies; analysis/sdhc/spare-test/modules/README.md).
 
 ### Key and dial injection
 
@@ -211,7 +211,7 @@ The script is 19 bytes, CRLF: one `adjcom` line with the dump token and one `end
 | Playback (second) | `IROM.DAT` 6,736,896 bytes (two reads identical) and `CONFIG.TST` 3,192 bytes; lamp blinked, controls briefly unresponsive | `HW 2026-11-06 main` |
 
 What the dump holds (`HW main 2.40`):
-- 13,056 complete 516-byte records, ending just before block `0x66` (last sector `0x32ff`), not the full 65,536. The dump loop closes and returns -1 after any nonzero read result or a -1 write result; either an uncorrectable read or a card write error reproduces the exact length (`EMU`). Every fourth trailer byte is zero: no spare/ECC or bad-block marker is in the output. `adjcom` discards the engine result, so the cause is unknown ([analysis/dump-boundary-audit](../../analysis/dump-boundary-audit/boundary-report.json)).
+- 13,056 complete 516-byte records, ending just before block `0x66` (last sector `0x32ff`), not the full 65,536. The dump loop closes and returns -1 after any nonzero read result or a -1 write result; either an uncorrectable read or a card write error reproduces the exact length (`EMU`). Every fourth trailer byte is zero: no spare/ECC or bad-block marker is in the output. `adjcom` discards the engine result, so the cause is unknown (analysis/dump-boundary-audit).
 - `CONFIG.TST`: selector 1, state 2, offset 19, line 3, consistent with reaching `end`.
 - The main image from block `0x0d` equals all 2,201,960 bytes of the official 2.40 payload.
 - A complete `0xfc00`-byte Monitor window with `MON` metadata; its header and code checksums validate as Monitor 1.00.
@@ -266,7 +266,7 @@ service USB handler 0xcda50 (state 1)
 
 (`STATIC`; three synthetic lines routed correctly, `EMU`.) `0x53734(arg)` copies its argument into router selector `0x1bd2c8`; `0x54320(arg)` sets input selector `0x1bd39c`.
 
-Output waits `0x288f6(10)` per call. Path: `0x26b10` (destination flag `0x1a9028`) → `0x534be` (drops output while `0x1bd294` = 0) → `0x534f4` (rejects ≥ `0x400` bytes) → `0x5317a(8)` → `0x24f34` → `0x5f688(pipe 1)` → `0x5f5d4` → bulk IN pipe 1. The queue handle for qADJUSTUSB is `0x1bd394`. It is plain text with no frame header or trailer. Ready flag `0x1bd294` is set by vendor request `0x22` (type `0x41`/`0x40`, value 3, mode 0), not by the class-type request `0x21` or in another mode (`EMU`); request `0x22` and request `0x20` each queue a 12-byte `c1 20 …` notification (`EMU`, [analysis/rea-recovery-terminal/setup-and-pipes-run.json](../../analysis/rea-recovery-terminal/setup-and-pipes-run.json)). Descriptors are the same as ORIGINAL mode, so the camera still enumerates as `05ca:2218`; whether a real host sees the console is unknown.
+Output waits `0x288f6(10)` per call. Path: `0x26b10` (destination flag `0x1a9028`) → `0x534be` (drops output while `0x1bd294` = 0) → `0x534f4` (rejects ≥ `0x400` bytes) → `0x5317a(8)` → `0x24f34` → `0x5f688(pipe 1)` → `0x5f5d4` → bulk IN pipe 1. The queue handle for qADJUSTUSB is `0x1bd394`. It is plain text with no frame header or trailer. Ready flag `0x1bd294` is set by vendor request `0x22` (type `0x41`/`0x40`, value 3, mode 0), not by the class-type request `0x21` or in another mode (`EMU`); request `0x22` and request `0x20` each queue a 12-byte `c1 20 …` notification (`EMU`, analysis/rea-recovery-terminal/setup-and-pipes-run.json). Descriptors are the same as ORIGINAL mode, so the camera still enumerates as `05ca:2218`; whether a real host sees the console is unknown.
 
 ### Key-sequence entry
 
@@ -283,11 +283,11 @@ Effects when held (`STATIC`): `0x1e98c` sets `0x23a88c` = 1 (and `0x23a888` = 1 
 | Type-5 file with the line `x 0x28a61 0` | The update reader (`0xd6a62`, entered through `0xd6888(1)`) sends non-5-character lines to `0x62670`, reaching Monitor console entry `0x9d0` at 119,370,677 virtual instructions with no USB terminal and no flash operation (program/erase 11 → 11, lock records 22 → 22) | `EMU` |
 | Card script to Monitor | No direct link from any of the 25 MG1 handlers, 17 engine roots or 77 guarded `U` cases; a terminal `x` line is not a script opcode | `STATIC` (bounded) |
 
-The type-5 result depends on input timing in the model: confirmation pulses spaced 1 M instructions apart skipped the UI, 12 M reached the update. A comment-only type-5 file reaches end of file and returns from the updater at 119,321,639 instructions without entering the Monitor. The run stops at console entry; fresh prompt output in that chain, FIQ masking and real timing are not established. The application's USB transport does not continue as the Monitor UART. The bounded negative for scripts covers the 25 MG1 handlers, 17 engine roots and 77 guarded `U` cases; indexed callers of `0x28a60` are none, which is not a proof that indirect entry is impossible ([analysis/script-monitor-entry](../../analysis/script-monitor-entry/README.md)).
+The type-5 result depends on input timing in the model: confirmation pulses spaced 1 M instructions apart skipped the UI, 12 M reached the update. A comment-only type-5 file reaches end of file and returns from the updater at 119,321,639 instructions without entering the Monitor. The run stops at console entry; fresh prompt output in that chain, FIQ masking and real timing are not established. The application's USB transport does not continue as the Monitor UART. The bounded negative for scripts covers the 25 MG1 handlers, 17 engine roots and 77 guarded `U` cases; indexed callers of `0x28a60` are none, which is not a proof that indirect entry is impossible (analysis/script-monitor-entry).
 
 ## `grdscript` lint
 
-[`tools/grdscript`](../../tools/grdscript/README.md) lints and builds scripts offline by running the firmware's own parser under emulation (95 tests): `lint FILE [--strict]`, `explain FILE`, `build interval --shots N --gap-seconds S`, `build sequence --gaps a,b,c`. Refusals with no override: `adjcom`, `install`, `uninstall`, `poff`, injecting POWER, unbounded loops, `repeat 0`. Warnings include `rem` swallowing a line, label fall-through, loops without `wait`, keys held at exit, missing `end`, missing `keyset 0 1` prelude, inert keys, `wait` overflow above 4294, long waits, keys within 3 units of start, arrow + TELE/WIDE service combinations, and trigger file names (`QRFLECTn`, `QUICKVER.UP`, `RADJ/…`, `IROM.DAT`, `SCINST.TST`). Lint errors include `crlf`, `final-crlf`, `size`, `token-length`, `label-limit`, `alias-limit`, `case`, `unknown-command`, `undefined-label` and `handler-error`. Further warnings: `long-wait` (120 or more units) and `early-key`. Output is never named `SCRIPT.MG1` unless asked. The eight prepared candidate scripts in `scripts/candidates/` (minimal `end`, DISP cycle, single shot, interval, sequence, EV and focus bracket guesses) lint clean under the simulated parser; none has run on a camera except the dump script. No key-macro script built this way has run on a camera.
+`tools/grdscript` lints and builds scripts offline by running the firmware's own parser under emulation (95 tests): `lint FILE [--strict]`, `explain FILE`, `build interval --shots N --gap-seconds S`, `build sequence --gaps a,b,c`. Refusals with no override: `adjcom`, `install`, `uninstall`, `poff`, injecting POWER, unbounded loops, `repeat 0`. Warnings include `rem` swallowing a line, label fall-through, loops without `wait`, keys held at exit, missing `end`, missing `keyset 0 1` prelude, inert keys, `wait` overflow above 4294, long waits, keys within 3 units of start, arrow + TELE/WIDE service combinations, and trigger file names (`QRFLECTn`, `QUICKVER.UP`, `RADJ/…`, `IROM.DAT`, `SCINST.TST`). Lint errors include `crlf`, `final-crlf`, `size`, `token-length`, `label-limit`, `alias-limit`, `case`, `unknown-command`, `undefined-label` and `handler-error`. Further warnings: `long-wait` (120 or more units) and `early-key`. Output is never named `SCRIPT.MG1` unless asked. The eight prepared candidate scripts in `scripts/candidates/` (minimal `end`, DISP cycle, single shot, interval, sequence, EV and focus bracket guesses) lint clean under the simulated parser; none has run on a camera except the dump script. No key-macro script built this way has run on a camera.
 
 ## Open questions
 
@@ -303,14 +303,14 @@ The type-5 result depends on input timing in the model: confirmation pulses spac
 
 ## Evidence
 
-- [analysis/script-monitor-entry/README.md](../../analysis/script-monitor-entry/README.md): 25 handlers, engine roots, `U` dispatch coverage, type-5 route to Monitor entry
-- [analysis/ram-activation/terminal-handoff/report.json](../../analysis/ram-activation/terminal-handoff/report.json): terminal return, `apl`/`jr` chain
-- [analysis/ram-activation/emulated-monitor-return.json](../../analysis/ram-activation/emulated-monitor-return.json): `0x1c1d8` to `0x9d0`
-- [analysis/dump-boundary-audit/boundary-report.json](../../analysis/dump-boundary-audit/boundary-report.json): dump length and boundary
-- [analysis/rea-recovery-terminal/setup-and-pipes-run.json](../../analysis/rea-recovery-terminal/setup-and-pipes-run.json): service USB ready flag, notifications, pipes
-- [analysis/store-recipes/README.md](../../analysis/store-recipes/README.md): `UEE` tokens, RAM-only route
-- [analysis/hidden-modes/README.md](../../analysis/hidden-modes/README.md): boot key tests, `NADJ0001.ADJ` loader
-- [analysis/sdhc/irom-fallback/README.md](../../analysis/sdhc/irom-fallback/README.md): script gate and `/IROM` fallback, `install` routine
-- [analysis/sdhc/spare-test/modules/README.md](../../analysis/sdhc/spare-test/modules/README.md): `irominstall` card module
-- [analysis/export/disasm.txt](../../analysis/export/disasm.txt): 2.40 listing for the addresses above
-- [tools/grdscript/README.md](../../tools/grdscript/README.md): lint rules and builders
+- analysis/script-monitor-entry/README.md: 25 handlers, engine roots, `U` dispatch coverage, type-5 route to Monitor entry
+- analysis/ram-activation/terminal-handoff/report.json: terminal return, `apl`/`jr` chain
+- analysis/ram-activation/emulated-monitor-return.json: `0x1c1d8` to `0x9d0`
+- analysis/dump-boundary-audit/boundary-report.json: dump length and boundary
+- analysis/rea-recovery-terminal/setup-and-pipes-run.json: service USB ready flag, notifications, pipes
+- analysis/store-recipes/README.md: `UEE` tokens, RAM-only route
+- analysis/hidden-modes/README.md: boot key tests, `NADJ0001.ADJ` loader
+- analysis/sdhc/irom-fallback/README.md: script gate and `/IROM` fallback, `install` routine
+- analysis/sdhc/spare-test/modules/README.md: `irominstall` card module
+- analysis/export/disasm.txt: 2.40 listing for the addresses above
+- tools/grdscript/README.md: lint rules and builders

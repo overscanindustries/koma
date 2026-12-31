@@ -13,7 +13,7 @@ export const W = {
   onSample: 'Drawn on a sample photo.',
   // why the sample, when the reason is not the camera being busy (that line is words.js BUSY, with its action)
   sampleWhy: {
-    none: 'The card holds no photos.',
+    none: 'No photos on this card.',
     error: 'The last photo could not be read.',
     card: '',
   },

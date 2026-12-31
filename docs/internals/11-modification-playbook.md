@@ -2,7 +2,7 @@
 
 **Summary.** Koma changes the camera in two layers: a firmware image flashed once (a card-module loader plus a version marker, added to Ricoh's 2.40 `QRFLECT3`), and one package file, `GRMOD.BIN`, that carries every feature as byte records, each checked against the bytes it expects to replace. Two firmware generations exist: generation 1 reads the package from the card only; generation 2 Koma firmware, build 2b adds an SDHC/SDXC driver and an `/IROM/GRMOD.BIN` fallback. As of 2026-11-08 both bodies run generation 2 Koma firmware, build 2b with package koma04w (build `747F061F`) in `/IROM` (`HW`). A feature is written as data for the `koma` linker, which refuses flash writes, early boot sites and unsafe settings writes. A card package is undone by pulling the card; an `/IROM` package is overridden by a card package. New firmware images are reserved for changes a module cannot make and carry the flash-level risk described in [09](09-recovery-and-failure-modes.md).
 
-Tags: HW, EMU, STATIC, INFERRED, defined in [features](evidence-ledger.md).
+Tags: HW, EMU, STATIC, INFERRED, defined in [index](README.md).
 
 Related: [03 Firmware image and update format](03-firmware-image-and-update-format.md), [05 Settings and adjustment store](05-settings-and-adjustment-store.md), [06 Image pipeline and color](06-image-pipeline-and-color.md), [07 USB protocol](07-usb-protocol.md), [09 Recovery and failure modes](09-recovery-and-failure-modes.md), [10 Emulator and tooling](10-emulator-and-tooling.md), [12 Version history](12-version-history.md), [13 Display, live view and USB streaming](13-display-live-view-and-usb-streaming.md), and the user-facing [build guide](../building.md).
 
@@ -38,7 +38,7 @@ Ranks 6 and 7 have run on hardware as two images: generation 1 Koma firmware on 
 | Restore over generation 1 | Official 2.40 `QRFLECT3` by the normal keyed update: normal boot, tag `Rev0240`, photos on the card kept (HW 2026-11-07 spare, once) | `HW` |
 | Restore over generation 2 | Install and restore cycle byte-exact in the model for build 2b; not run on a camera | `EMU` |
 
-The generation 1 image is rebuilt from the user's own 2.40 file by `koma make-loader`, which refuses any input whose SHA-256 is not the official one ([`tools/koma/loader.py`](../../tools/koma/loader.py)). The generation 2 image is built by [`analysis/sdhc/driver/build.py`](../../analysis/sdhc/driver/build.py) from the generation 1 image (24 declared edits, 2,052 bytes, no change outside them, `STATIC`).
+The generation 1 image is rebuilt from the user's own 2.40 file by `koma make-loader`, which refuses any input whose SHA-256 is not the official one ([`tools/koma/loader.py`](../../tools/koma/loader.py)). The generation 2 image is built by `analysis/sdhc/driver/build.py` from the generation 1 image (24 declared edits, 2,052 bytes, no change outside them, `STATIC`).
 
 ### What the loader does
 
@@ -62,7 +62,7 @@ The service table gives the module: ABI version, image version word, pool alloc 
 
 ### The `/IROM` installer
 
-A package reaches `/IROM` only through a standalone card module, built outside the `koma` linker ([`analysis/sdhc/spare-test/modules/`](../../analysis/sdhc/spare-test/modules/README.md); the variant run on both bodies is `irodump.grmod`, the same installer plus a log-dump step, [`analysis/sdhc/diag/`](../../analysis/sdhc/diag/README.md)). It runs as the card `GRMOD.BIN` on an SDSC card, with the package beside it as `KOMAPKG.BIN`.
+A package reaches `/IROM` only through a standalone card module, built outside the `koma` linker (`analysis/sdhc/spare-test/modules/`; the variant run on both bodies is `irodump.grmod`, the same installer plus a log-dump step, `analysis/sdhc/diag/`). It runs as the card `GRMOD.BIN` on an SDSC card, with the package beside it as `KOMAPKG.BIN`.
 
 | Mode | Trigger file on the card | Does | Tag |
 |---|---|---|---|
@@ -281,7 +281,7 @@ The first boot with a new package writes every row default; later boots reset on
 
 ## 7. Feature catalogue
 
-Features of koma04w: the `koma04` set in [`tools/koma/features/__init__.py`](../../tools/koma/features/__init__.py) plus `widefs` and `widefs_init`, which are not in the registry and are added at build time by [`analysis/sdhc/bundle/build.py`](../../analysis/sdhc/bundle/build.py). Sizes are resident bytes in koma04w ([inspect output](../../analysis/sdhc/bundle/inspect-koma04w.txt)). Tags give the strongest result for the current code; `EMU` rows have been in packages that ran on both bodies, but their own effect was not checked on a camera.
+Features of koma04w: the `koma04` set in [`tools/koma/features/__init__.py`](../../tools/koma/features/__init__.py) plus `widefs` and `widefs_init`, which are not in the registry and are added at build time by `analysis/sdhc/bundle/build.py`. Sizes are resident bytes in koma04w (inspect output). Tags give the strongest result for the current code; `EMU` rows have been in packages that ran on both bodies, but their own effect was not checked on a camera.
 
 | Feature | v | Mechanism | Resident | Tag |
 |---|---|---|---|---|
@@ -502,25 +502,25 @@ In code, PLAY is not read by the gate; the default answer is No and the prompt t
 
 ## Evidence
 
-- [analysis/sdhc/driver/README.md](../../analysis/sdhc/driver/README.md): generation 2 Koma firmware, build 2b image, SD driver, `/IROM` loader tail and mount fix
-- [analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md](../../analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md): build 2b diff, container, boot and install/restore cycle in the emulator
-- [analysis/sdhc/irom-fallback/README.md](../../analysis/sdhc/irom-fallback/README.md): `/IROM` fallback design
-- [analysis/sdhc/probe/hw/SDPROBE-spare-2026-11-07.TXT](../../analysis/sdhc/probe/hw/SDPROBE-spare-2026-11-07.TXT): CMD8 answered on the spare (`C8_W0=1AA`, `A41_LAST=80FF8000`)
-- [analysis/sdhc/spare-test/modules/README.md](../../analysis/sdhc/spare-test/modules/README.md): `/IROM` installer modes, gates and emulator arms; boot-mode-1 mount finding
-- [analysis/sdhc/diag/README.md](../../analysis/sdhc/diag/README.md): `irodump`, the installer variant run on both bodies
-- [analysis/sdhc/widefs/README.md](../../analysis/sdhc/widefs/README.md): full-capacity FAT32 module
-- [analysis/sdhc/bundle/build.py](../../analysis/sdhc/bundle/build.py), [analysis/sdhc/bundle/inspect-koma04w.txt](../../analysis/sdhc/bundle/inspect-koma04w.txt): koma04w build (koma04 + widefs) and per-feature sizes
-- [analysis/hw-tests/2026-11-07-spare.md](../../analysis/hw-tests/2026-11-07-spare.md): 64 GB rule, load order, static resident block and settings export on hardware
-- [analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md): `/IROM` install on both bodies, end state, settings mirror
-- [analysis/hw-tests/RUNBOOK-2026-11-08.md](../../analysis/hw-tests/RUNBOOK-2026-11-08.md): tether, live view and stall-fix results
-- [analysis/static-resident/README.md](../../analysis/static-resident/README.md): static resident block and the gap above KernPool
-- [analysis/koma-0.1/hw/](../../analysis/koma-0.1/hw/): boot logs (CP15 hang, SMC test, pool headroom)
-- [analysis/koma-0.1/colourprobe.md](../../analysis/koma-0.1/colourprobe.md): color-register probe rounds
-- [analysis/koma-0.1/adj-hang.md](../../analysis/koma-0.1/adj-hang.md): CPU1 timeout shared with the key-scan period
-- [analysis/stall/ROOT-CAUSE.md](../../analysis/stall/ROOT-CAUSE.md): second-session tether stall
-- [analysis/feature-code-map/README.md](../../analysis/feature-code-map/README.md): code-cave ranking and "not caves"
-- [analysis/hidden-modes/README.md](../../analysis/hidden-modes/README.md): card file names the firmware reacts to
-- [analysis/module-loader/README.md](../../analysis/module-loader/README.md): loader behaviour and emulator rejection tests
+- analysis/sdhc/driver/README.md: generation 2 Koma firmware, build 2b image, SD driver, `/IROM` loader tail and mount fix
+- analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md: build 2b diff, container, boot and install/restore cycle in the emulator
+- analysis/sdhc/irom-fallback/README.md: `/IROM` fallback design
+- analysis/sdhc/probe/hw/SDPROBE-spare-2026-11-07.TXT: CMD8 answered on the spare (`C8_W0=1AA`, `A41_LAST=80FF8000`)
+- analysis/sdhc/spare-test/modules/README.md: `/IROM` installer modes, gates and emulator arms; boot-mode-1 mount finding
+- analysis/sdhc/diag/README.md: `irodump`, the installer variant run on both bodies
+- analysis/sdhc/widefs/README.md: full-capacity FAT32 module
+- analysis/sdhc/bundle/build.py, analysis/sdhc/bundle/inspect-koma04w.txt: koma04w build (koma04 + widefs) and per-feature sizes
+- analysis/hw-tests/2026-11-07-spare.md: 64 GB rule, load order, static resident block and settings export on hardware
+- analysis/hw-tests/RUNBOOK-2026-11-08-PM.md: `/IROM` install on both bodies, end state, settings mirror
+- analysis/hw-tests/RUNBOOK-2026-11-08.md: tether, live view and stall-fix results
+- analysis/static-resident/README.md: static resident block and the gap above KernPool
+- analysis/koma-0.1/hw/: boot logs (CP15 hang, SMC test, pool headroom)
+- analysis/koma-0.1/colourprobe.md: color-register probe rounds
+- analysis/koma-0.1/adj-hang.md: CPU1 timeout shared with the key-scan period
+- analysis/stall/ROOT-CAUSE.md: second-session tether stall
+- analysis/feature-code-map/README.md: code-cave ranking and "not caves"
+- analysis/hidden-modes/README.md: card file names the firmware reacts to
+- analysis/module-loader/README.md: loader behaviour and emulator rejection tests
 - [tools/koma/linker.py](../../tools/koma/linker.py): lint rules, early-site exceptions, static resident span
 - [tools/koma/loader.py](../../tools/koma/loader.py): generation 1 image edits
 - [tools/koma/features/](../../tools/koma/features/__init__.py): feature registry, sets and `CAMERA_OPTS`

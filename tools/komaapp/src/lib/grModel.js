@@ -132,7 +132,7 @@ function back() {
       control('lamp', 'Auto Focus/Flash lamp', [M(rr(lx - lw / 2, ly - lh / 2, lw, lh, lh / 2))], {at: [lx, ly], ring: 3.0}),
       control('adj', 'ADJ. dial', [M(rr(ax, ay, aw, ah, ar)), {d: knurl(ax + 1.0, ax + aw - 1.0, ay + 0.7, ay + ah - 0.7, 0.9), w: 'detail', spin: true}],
         {at: [ax + aw / 2, ay + ah / 2], ring: 7.6, anim: 'slide'}),
-      control('t', 'Enlarged view button', [M(tHalf)], {at: [tx + tw / 2, (ty + L.twSplit) / 2], ring: 4.6}),
+      control('t', 'Zoom +', [M(tHalf)], {at: [tx + tw / 2, (ty + L.twSplit) / 2], ring: 4.6}),
       control('w', 'Thumbnail display button', [M(wHalf)], {at: [tx + tw / 2, (L.twSplit + ty + th) / 2], ring: 4.6}),
       control('play', 'Playback button', [M(circ(...L.play)), D(circ(L.play[0], L.play[1], 2.1))], {at: [L.play[0], L.play[1]], ring: 4.6}),
       control('up', '▲ (flash) button', [M(seg(-135, -45))], {at: [px, py - (pi + po) / 2], ring: 0}),
