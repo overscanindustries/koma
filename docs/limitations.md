@@ -2,14 +2,9 @@
 
 # Limitations
 
-## Testing
-
-- Koma 1.1's camera package, installer and remover have been tested in an emulator, not on a camera. The app has been tested with a simulated camera.
-- The 1.0 firmware and package have run on cameras, including with 64 GB FAT32 cards.
-- Recovery from a flash that does not boot has not been demonstrated. Restoring Ricoh's firmware over Koma and removing Koma from internal memory have not been tested on a camera.
-
 ## Installing
 
+- If the camera cannot boot after a firmware update, Setup may be unable to recover it.
 - Koma supports only the original GR DIGITAL with Ricoh firmware 2.40.
 - Setup needs an SD card of 2 GB or less.
 - Installing in the camera replaces the previous copy in two steps. A power cut between them can leave Koma missing or damaged. Keep the setup card unchanged and follow the [recovery steps](install.md#if-power-is-lost-during-installation).

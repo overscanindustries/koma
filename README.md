@@ -9,6 +9,8 @@
 
 Koma gives the original Ricoh GR DIGITAL (2005) the shooting features of the GRs that came after it, fixes two problems it has had for 21 years, and connects it to a desktop app over USB. Shoot tethered with live view, or use it as the webcam on your next Zoom call.
 
+[Install Koma 1.1](https://overscanindustries.github.io/koma/) · [User guide](docs/user-guide.md) · [What’s new](CHANGELOG.md)
+
 <img src="docs/assets/screens/look-editor.png" alt="Look editor for SHINJUKU: curve, contrast, filter, toning, sharpness and grain controls beside a preview" width="800">
 
 ## What it does
@@ -34,7 +36,7 @@ Koma gives the original Ricoh GR DIGITAL (2005) the shooting features of the GRs
 
 - The camera remembers the date and time. A stock GR DIGITAL forgets them when the battery has been out too long; Koma puts them back.
 - RAW + JPEG saves in about 2 to 4 s instead of 7 to 14 s, measured on one camera.
-- SDHC and SDXC cards work. Stock stops at 2 GB; Koma has been tested with 64 GB.
+- Use FAT32-formatted SDHC and SDXC cards for shooting.
 - A battery log is written to the card.
 
 ### The Koma app
@@ -51,8 +53,7 @@ Koma gives the original Ricoh GR DIGITAL (2005) the shooting features of the GRs
 
 ## Supported hardware
 
-> [!WARNING]
-> **Not for the Ricoh GR, GR II, GR III or GR IV**, or the GR DIGITAL II to IV. Koma runs only on the 2005 GR DIGITAL.
+**For the original Ricoh GR DIGITAL (2005) only.**
 
 <img src="docs/assets/gr-digital.jpg" alt="The original Ricoh GR DIGITAL from the front, with the GR DIGITAL badge beside the lens" width="400">
 
@@ -71,7 +72,7 @@ Or:
 - Download [`koma-setup.html`](tools/komaset/web/koma-setup.html) and open it as a local file.
 - Use the Koma app below. It also handles setup.
 
-Koma 1.1 on the camera has been tested in an emulator only, not yet on a camera. See [limitations](docs/limitations.md).
+Updating from 1.0? You can keep your existing firmware. [Update instructions](docs/install.md#update-from-koma-10) · [Limitations](docs/limitations.md)
 
 ## The app
 

@@ -9,6 +9,8 @@
 
 Komaは、リコーの初代GR DIGITAL（2005年）に後継のGRが備える撮影機能を加えます。21年間抱えてきた2つの問題を直し、USBでデスクトップアプリとつなぎます。ライブビューを見ながらテザー撮影ができ、次のZoom会議ではWebカメラにもなります。
 
+[Koma 1.1をインストール](https://overscanindustries.github.io/koma/) · [使い方](docs/ja/user-guide.md) · [変更履歴](docs/ja/changelog.md)
+
 <img src="docs/assets/screens/look-editor.png" alt="SHINJUKUのルック編集画面：プレビューの横にカーブ、コントラスト、フィルター、調色、シャープネス、粒状感の項目" width="800">
 
 ## できること
@@ -34,7 +36,7 @@ Komaは、リコーの初代GR DIGITAL（2005年）に後継のGRが備える撮
 
 - 日付と時刻を保持します。純正のGR DIGITALはバッテリーを長く抜いておくと日時を忘れますが、Komaが元に戻します。
 - RAW＋JPEGの保存が7〜14秒から約2〜4秒になります（カメラ1台での測定値）。
-- SDHC・SDXCカードが使えます。純正は2GBまでですが、Komaは64GBで動作を確認しています。
+- FAT32でフォーマットしたSDHC・SDXCカードに対応します。
 - バッテリーログをカードに記録します。
 
 ### Komaアプリ
@@ -51,8 +53,7 @@ Komaは、リコーの初代GR DIGITAL（2005年）に後継のGRが備える撮
 
 ## 対応機種
 
-> [!WARNING]
-> **リコーGR、GR II、GR III、GR IVには対応していません。** GR DIGITAL II〜IVも対象外です。Komaが動くのは2005年の初代GR DIGITALだけです。
+**対応機種は2005年の初代リコーGR DIGITALのみです。**
 
 <img src="docs/assets/gr-digital.jpg" alt="初代リコーGR DIGITALの正面。レンズの横にGR DIGITALのロゴ" width="400">
 
@@ -71,7 +72,7 @@ Komaは、リコーの初代GR DIGITAL（2005年）に後継のGRが備える撮
 - [`koma-setup.html`](tools/komaset/web/koma-setup.html)をダウンロードし、ローカルファイルとして開く。
 - 下のKomaアプリを使う。セットアップもできます。
 
-カメラ側のKoma 1.1はエミュレーターでのみテストしており、カメラではまだ試していません。[制限事項](docs/ja/limitations.md)を参照してください。
+1.0からの更新にファームウェアの再書き込みは不要です。[更新手順](docs/ja/install.md) · [制限事項](docs/ja/limitations.md)
 
 ## アプリ
 

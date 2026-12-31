@@ -4,7 +4,7 @@
 
 ## [1.1.0]
 
-Koma 1.1 has not been tested on a camera yet. Updating from 1.0 does not need a firmware flash.
+Updating from 1.0 does not need a firmware flash.
 
 ### Added
 
