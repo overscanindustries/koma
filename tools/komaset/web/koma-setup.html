@@ -1347,34 +1347,6 @@ async function serviceCard(dir, hash, shooting = false) {
 
 const MANUAL_INSTALL = 'https://github.com/overscanindustries/koma/blob/main/docs/manual-install.md';
 function noPicker() {
-  return el('p', {class: 'notice warn noPicker'}, 'Saving Koma inside the camera needs Chrome or Edge on a computer. ',
-    el('a', {href: MANUAL_INSTALL, target: '_blank', rel: 'noopener noreferrer'}, 'Install it by hand'), ' instead.');
-}
-$('homeMeta').textContent = KOMA_NAME + ' for the Ricoh GR DIGITAL (2005)';
-if (!window.showDirectoryPicker) {
-  document.querySelectorAll('#v-home .btn').forEach(b => { b.hidden = true; });
-  $('homeNote').before(noPicker());
-}
-if (HOSTED) {
-  CAM_VIEWS.forEach(v => { $(v + 'Task').hidden = true; });
-  $('hostedNote').hidden = false;
-}
-
-const VIEWS = ['home', 'tools', 'copy', 'edit', 'mode', 'backup', 'photos', 'shoot', 'remote', 'looks', 'setup', 'stock', 'install', 'advanced'];
-function rerender() {
-  if (UI.view === 'copy') renderCopy();
-  else if (UI.view === 'edit') renderEdit();
-  else if (UI.view === 'mode') renderMode();
-  else if (UI.view === 'backup') renderBackup();
-  else if (UI.view === 'photos') renderPhotos();
-  else if (UI.view === 'shoot') renderShoot();
-  else if (UI.view === 'remote') renderRemote();
-  else if (UI.view === 'looks') renderLooks();
-  else if (UI.view === 'setup') drawSetupCheck();
-  else if (UI.view === 'advanced') refreshAll();
-
-const MANUAL_INSTALL = 'https://github.com/overscanindustries/koma/blob/main/docs/manual-install.md';
-function noPicker() {
   return el('p', {class: 'notice warn noPicker'}, 'Saving Koma inside the camera needs Chrome or Edge on a computer. You can still install on a 2 GB SD card here, or ',
     el('a', {href: MANUAL_INSTALL, target: '_blank', rel: 'noopener noreferrer'}, 'install it by hand'), '.');
 }

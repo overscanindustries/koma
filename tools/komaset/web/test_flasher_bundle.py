@@ -97,6 +97,24 @@ class Bundle(unittest.TestCase):
     def test_page_is_ready_to_release(self):
         bundle.check(PAGE, SPEC, release=True)
 
+    def test_page_script_parses_cleanly(self):
+        import shutil
+        import subprocess
+        import tempfile
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        scripts = re.findall(r"<script>(.*?)</script>", PAGE, re.S)
+        self.assertTrue(scripts)
+        for script in scripts:
+            with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as f:
+                f.write(script)
+                path = f.name
+            try:
+                res = subprocess.run(["node", "--check", path], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+            finally:
+                os.unlink(path)
+
 
 if __name__ == "__main__":
     unittest.main()
