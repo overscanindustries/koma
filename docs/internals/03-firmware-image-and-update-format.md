@@ -2,7 +2,7 @@
 
 Ricoh ships GR DIGITAL firmware as "reflector" containers: `qrflect3` (type 2, the 2,201,960-byte application loaded at `0x1c000`) and `qrflect7` (type 5, a text script of adjustment-engine commands), each with a 512-byte header, an XOR-`0x80` magic and a weighted additive checksum. The on-camera updater scans `/ATA1/QRFLECT0..9`, validates every file before the first erase, erases main-info block `0x3c`, programs the body, and writes the info block last. On hardware the official pair took the spare body from 1.08 to 2.40; modified same-size `QRFLECT3` images (generation 1 = the generation 1 image, then generation 2 Koma firmware, build 2b) were accepted by the stock updater on both bodies; and the official 2.40 `QRFLECT3` was restored over generation 1 Koma firmware once, on the spare.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md). Runtime address = `qrflect3` file offset + `0x1be00`. Related: [01 memory map](01-hardware-and-memory-map.md), [02 boot chain](02-boot-chain-and-monitor.md), [04 application](04-application-architecture.md), [05 settings and store](05-settings-and-adjustment-store.md), [09 recovery](09-recovery-and-failure-modes.md), [11 modification playbook](11-modification-playbook.md), [12 version history](12-version-history.md), [address index](address-index.md), [install](../install.md).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md). Runtime address = `qrflect3` file offset + `0x1be00`. Related: [01 memory map](01-hardware-and-memory-map.md), [02 boot chain](02-boot-chain-and-monitor.md), [04 application](04-application-architecture.md), [05 settings and store](05-settings-and-adjustment-store.md), [09 recovery](09-recovery-and-failure-modes.md), [11 modification playbook](11-modification-playbook.md), [12 version history](12-version-history.md), [address index](address-index.md), [install](../install.md).
 
 ## Key addresses
 
@@ -290,7 +290,7 @@ The version tag and `-VER` read the header only; they say nothing about body byt
 | Both | Same size as official, `+0x12` = `0240`, packed with `grd_firmware.pack`; accepted by the stock 2.40 updater | |
 | Tag | `STATIC`; installed `HW` | `STATIC`; installed `HW` |
 
-The loader contract is in [how it works](../how-it-works.md#boot-and-the-loader-hook) and [building](../building.md). The generation 2 driver design, its proofs and its card rules are in [`analysis/sdhc/driver/README.md`](../../analysis/sdhc/driver/README.md) and [11](11-modification-playbook.md).
+The loader contract is in [how it works](../how-it-works.md#boot-and-the-loader-hook) and [building](../building.md). The generation 2 driver design, its proofs and its card rules are in `analysis/sdhc/driver/README.md` and [11](11-modification-playbook.md).
 
 ### Contrast-5 tone table
 
@@ -328,17 +328,17 @@ Not implemented: a data-only image that replaces this table was built and emulat
 
 ## Evidence
 
-- [`../../evidence/artifact-manifest.json`](../../evidence/artifact-manifest.json) (package file sizes and hashes)
-- [`../../tools/grd_firmware.py`](../../tools/grd_firmware.py) (container parse, checksum, pack rules)
-- [`../../analysis/flash-review/REVIEW.md`](../../analysis/flash-review/REVIEW.md) (streaming check, file/runtime offsets)
-- [`../../analysis/flash-candidate/README.md`](../../analysis/flash-candidate/README.md) (`+0x2c`, flipped checksum, table consumers, one file against two)
-- [`../../analysis/flash-failure-real-monitor/README.md`](../../analysis/flash-failure-real-monitor/README.md) (flash-operation counts)
-- [`../../analysis/emu-update-replay/README.md`](../../analysis/emu-update-replay/README.md) (1.08 replay, type-5 stall)
-- [`../../analysis/version-diff/1x/README.md`](../../analysis/version-diff/1x/README.md) (1.08 updater code comparison)
-- [`../../analysis/usb-first-contact/README.md`](../../analysis/usb-first-contact/README.md), [`../../analysis/spare-usb/README.md`](../../analysis/spare-usb/README.md) (spare 1.08 -> 2.40 update)
-- [`../../analysis/module-loader/README.md`](../../analysis/module-loader/README.md) (the generation 1 image loader, cave, hook)
-- [`../../analysis/sdhc/driver/README.md`](../../analysis/sdhc/driver/README.md), [`../../analysis/sdhc/driver/build.py`](../../analysis/sdhc/driver/build.py), [`../../analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md`](../../analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md) (generation 2 image, tag, restore cycle)
-- [`../../analysis/hw-tests/2026-11-07-spare.md`](../../analysis/hw-tests/2026-11-07-spare.md), [`../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md`](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md) (generation 2 on both bodies)
-- [`../../archive/STATUS.md`](../../archive/STATUS.md) section 1 (the generation 1 image installs 2026-11-06; official restore 2026-11-07)
-- [`../../archive/research/sibling-firmware.md`](../../archive/research/sibling-firmware.md) (sibling containers, M32R)
-- [`../../archive/research/recovery-analysis.md`](../../archive/research/recovery-analysis.md) (OneNAND driver roles, write order, replacement table)
+- `../../evidence/artifact-manifest.json` (package file sizes and hashes)
+- `../../tools/grd_firmware.py` (container parse, checksum, pack rules)
+- `../../analysis/flash-review/REVIEW.md` (streaming check, file/runtime offsets)
+- `../../analysis/flash-candidate/README.md` (`+0x2c`, flipped checksum, table consumers, one file against two)
+- `../../analysis/flash-failure-real-monitor/README.md` (flash-operation counts)
+- `../../analysis/emu-update-replay/README.md` (1.08 replay, type-5 stall)
+- `../../analysis/version-diff/1x/README.md` (1.08 updater code comparison)
+- `../../analysis/usb-first-contact/README.md`, `../../analysis/spare-usb/README.md` (spare 1.08 -> 2.40 update)
+- `../../analysis/module-loader/README.md` (the generation 1 image loader, cave, hook)
+- `../../analysis/sdhc/driver/README.md`, `../../analysis/sdhc/driver/build.py`, `../../analysis/sdhc/driver/prove-image/koma-fw2-240-75425a70.md` (generation 2 image, tag, restore cycle)
+- `../../analysis/hw-tests/2026-11-07-spare.md`, `../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md` (generation 2 on both bodies)
+- `../../archive/STATUS.md` section 1 (the generation 1 image installs 2026-11-06; official restore 2026-11-07)
+- `../../archive/research/sibling-firmware.md` (sibling containers, M32R)
+- `../../archive/research/recovery-analysis.md` (OneNAND driver roles, write order, replacement table)

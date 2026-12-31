@@ -2,7 +2,7 @@
 
 **Summary.** In ORIGINAL mode (`05ca:2218`, vendor class) the camera speaks a framed, FTP-like text protocol over bulk endpoints `0x81` IN and `0x02` OUT, dispatched through a 35-record command table at `0x1fb400` that is unchanged from 1.08 to 2.40. USB reads and writes card files and injects keys through `-CCTL`, but it cannot flash: an update is only staged on the card. Stock `-CCTL` cannot fire the shutter; Koma's `tether` feature makes it fire, and Koma adds five verbs on dead table records (`-KSET`, `-KGET`, `-KSTA`, `-PEEK`, `-LVFR`), all hardware-proven on both bodies on 2026-11-08. Stock firmware also holds a CA-1 cable-release decoder on the VBUS line; it is derived and emulated only, never tried on a camera.
 
-Tags: HW, EMU, STATIC, INFERRED, defined in [features](evidence-ledger.md).
+Tags: HW, EMU, STATIC, INFERRED, defined in [index](README.md).
 
 Addresses are firmware 2.40 runtime addresses. Camera-ID values are not reproduced.
 
@@ -285,7 +285,7 @@ Ricoh's own update tool: checks a mutex, loads the files (either may be absent, 
 
 ## Ricoh PC software
 
-All `STATIC`; no Ricoh PC binary was run. Sources: the downloads in [evidence/pc-software-manifest.json](../../evidence/pc-software-manifest.json).
+All `STATIC`; no Ricoh PC binary was run. Sources: the downloads in evidence/pc-software-manifest.json.
 
 | Program | Relation to the protocol |
 |---|---|
@@ -331,11 +331,11 @@ Ricoh's CA-1 pulses only VBUS (mini-B pin 1 through 1 kΩ; D+, D−, ID unconnec
 | 60 < t ≤ 120, or < 10 | ignored |
 | 10..60 | short pulse |
 
-From idle, one short pulse is RL1 press; then FULL is RL2 press; then any pulse releases both. A FULL from idle does nothing; a second short pulse from RL1 is a half-press release (`STATIC`). The 30/150/3×30 schedule posts `(26,1)(26,2)(27,1)(27,2)(27,0)(26,0)` and returns to idle; widths 9-58 give RL1, 5 and 64-110 are ignored, 118-490 give FULL; a long sequence reached the normal-shot routine `0x9733a`, then the model's stop `0x947e4` (`EMU`, [tools/vbus_ca1_emu.py](../../tools/vbus_ca1_emu.py)).
+From idle, one short pulse is RL1 press; then FULL is RL2 press; then any pulse releases both. A FULL from idle does nothing; a second short pulse from RL1 is a half-press release (`STATIC`). The 30/150/3×30 schedule posts `(26,1)(26,2)(27,1)(27,2)(27,0)(26,0)` and returns to idle; widths 9-58 give RL1, 5 and 64-110 are ignored, 118-490 give FULL; a long sequence reached the normal-shot routine `0x9733a`, then the model's stop `0x947e4` (`EMU`, tools/vbus_ca1_emu.py).
 
 - Holding VBUS high for ≥ 500 ms makes the camera take it as a PC; on detach the decoder stays in state 4 with the pin masked until power-off (`STATIC`, `EMU`).
 - CA-1 and PC are told apart only by VBUS timing; with short pulses the USB controller never starts and app state 9 is never forced, so the CA-1 path is not blocked the way stock `-CCTL` is (`STATIC`).
-- A 5 V microcontroller through 1 kΩ replicates the CA-1 ([tools/ca1_pulser](../../tools/ca1_pulser/), pulses clamped to 450 ms); a switchable USB hub is unsuitable (slow, VBUS hold-up, live D+/D−) (`INFERRED`). Ricoh's FAQ says to connect the CA-1 with camera and CA-1 off.
+- A 5 V microcontroller through 1 kΩ replicates the CA-1 (tools/ca1_pulser, pulses clamped to 450 ms); a switchable USB hub is unsuitable (slow, VBUS hold-up, live D+/D−) (`INFERRED`). Ricoh's FAQ says to connect the CA-1 with camera and CA-1 off.
 
 ## Stock boot options
 
@@ -371,21 +371,21 @@ Both are read once early in boot from the key table and need no card file or pat
 
 ## Evidence
 
-- [analysis/usb-first-contact/README.md](../../analysis/usb-first-contact/README.md): first hardware sessions, stock verb replies, `-CCTL` run, staged update
-- [analysis/liveview/usb/README.md](../../analysis/liveview/usb/README.md): record field layout, `-PRET` comma syntax, data-phase ID gate, handler contract
-- [analysis/tether-feature/README.md](../../analysis/tether-feature/README.md): stock state-9 force, cable-in flag `0x23a888`, detach path, tether redirects
+- analysis/usb-first-contact/README.md: first hardware sessions, stock verb replies, `-CCTL` run, staged update
+- analysis/liveview/usb/README.md: record field layout, `-PRET` comma syntax, data-phase ID gate, handler contract
+- analysis/tether-feature/README.md: stock state-9 force, cable-in flag `0x23a888`, detach path, tether redirects
 - [tools/koma/features/tether.py](../../tools/koma/features/tether.py): redirect sites `0x4fe44`, `0xcd090`
-- [tools/koma/features/ksettings.py](../../tools/koma/features/ksettings.py), [analysis/ksettings/README.md](../../analysis/ksettings/README.md), [analysis/ksettings/stock-live-bytes.md](../../analysis/ksettings/stock-live-bytes.md): `-KSET`, `-KGET`, `-KSTA`, `-PEEK`
-- [tools/koma/features/liveview.py](../../tools/koma/features/liveview.py), [analysis/liveview/build/README.md](../../analysis/liveview/build/README.md): `-LVFR`
-- [analysis/sdhc/widefs/ROOT-NLST-64GB.md](../../analysis/sdhc/widefs/ROOT-NLST-64GB.md): FAT32 root `-NLST` hang, root cause and fix design
-- [analysis/hw-tests/RUNBOOK-2026-11-08.md](../../analysis/hw-tests/RUNBOOK-2026-11-08.md), [analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md): 2026-11-08 results (tether, live view, `-KSET`, `-NLST` hang, `450`, damaged shot)
-- [analysis/hw-tests/tether-debug/selftest-1.4-run1/report.md](../../analysis/hw-tests/tether-debug/selftest-1.4-run1/report.md): high-speed link reported by libusb
-- [analysis/hw-tests/2026-11-07-spare.md](../../analysis/hw-tests/2026-11-07-spare.md): settings import on the spare
-- [analysis/stall/ROOT-CAUSE.md](../../analysis/stall/ROOT-CAUSE.md): second-session arm stall
-- [analysis/emu-frontier/README.md](../../analysis/emu-frontier/README.md): state 9 starts USB, failed in-place fixes, the superseded emulator cave
-- [analysis/version-diff/240-and-ladder/README.md](../../analysis/version-diff/240-and-ladder/README.md), [analysis/version-diff/1x/README.md](../../analysis/version-diff/1x/README.md), [analysis/version-diff/2x/README.md](../../analysis/version-diff/2x/README.md): table and `-CCTL` history
-- [analysis/sibling-arm-diff/README.md](../../analysis/sibling-arm-diff/README.md): `-CCTL` across Ricoh ARM models
-- [analysis/vbus-shutter/README.md](../../analysis/vbus-shutter/README.md): CA-1 decoder and emulation
-- [analysis/stock-options/README.md](../../analysis/stock-options/README.md): boot options, writable MASS STR, counters screen
-- [evidence/pc-software-manifest.json](../../evidence/pc-software-manifest.json): Ricoh PC software sources
+- [tools/koma/features/ksettings.py](../../tools/koma/features/ksettings.py), analysis/ksettings/README.md, analysis/ksettings/stock-live-bytes.md: `-KSET`, `-KGET`, `-KSTA`, `-PEEK`
+- [tools/koma/features/liveview.py](../../tools/koma/features/liveview.py), analysis/liveview/build/README.md: `-LVFR`
+- analysis/sdhc/widefs/ROOT-NLST-64GB.md: FAT32 root `-NLST` hang, root cause and fix design
+- analysis/hw-tests/RUNBOOK-2026-11-08.md, analysis/hw-tests/RUNBOOK-2026-11-08-PM.md: 2026-11-08 results (tether, live view, `-KSET`, `-NLST` hang, `450`, damaged shot)
+- analysis/hw-tests/tether-debug/selftest-1.4-run1/report.md: high-speed link reported by libusb
+- analysis/hw-tests/2026-11-07-spare.md: settings import on the spare
+- analysis/stall/ROOT-CAUSE.md: second-session arm stall
+- analysis/emu-frontier/README.md: state 9 starts USB, failed in-place fixes, the superseded emulator cave
+- analysis/version-diff/240-and-ladder/README.md, analysis/version-diff/1x/README.md, analysis/version-diff/2x/README.md: table and `-CCTL` history
+- analysis/sibling-arm-diff/README.md: `-CCTL` across Ricoh ARM models
+- analysis/vbus-shutter/README.md: CA-1 decoder and emulation
+- analysis/stock-options/README.md: boot options, writable MASS STR, counters screen
+- evidence/pc-software-manifest.json: Ricoh PC software sources
 - [tools/grdusb/README.md](../../tools/grdusb/README.md), [tools/komaset/bridge/README.md](../../tools/komaset/bridge/README.md), [tools/komacam/README.md](../../tools/komacam/README.md): host tools

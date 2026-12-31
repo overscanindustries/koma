@@ -13,7 +13,7 @@
   // 'irom') the card trip is followed by one start that runs the installer ('run') and a third trip ('card3').
   import {onMount} from 'svelte';
   import {st, save, plan, next, back, exit, screenIds, FLASH_COMMIT, FLASH_RUNS, flashMinMs} from '../../lib/onboard.svelte.js';
-  import {W, SOURCES} from '../../lib/onboardWords.js';
+  import {W} from '../../lib/onboardWords.js';
   import Spread from '../../components/onboard/Spread.svelte';
   import StatusLine from '../../components/ui/StatusLine.svelte';
   import BackAction from '../../components/onboard/BackAction.svelte';
@@ -58,7 +58,6 @@
   }
   function stop() { st.stopped = true; save(); exit(); }
 
-  const source = $derived(isFlash ? SOURCES.flash[sub] : st.where === 'irom' ? SOURCES.irom : mode === 'install' ? SOURCES.card2 : SOURCES.card);
   const title = st.plan === 'wizard' ? W.steps.install : W.steps.oncamera;
   const index = st.step + 1 + ' / ' + plan().length;
   const screenText = $derived(n > 1 ? W.screen(sub + 1, n) : '');
@@ -94,9 +93,6 @@
           <StatusLine text={W.oncamera.writing[mode]} since={st.flashFrom || null} testid="flash-status" />
           <p id="flash-takes" class="small">{W.oncamera.takes}</p>
         </div>
-      {/if}
-      {#if kind !== 'none'}
-        <details class="details"><summary>{W.details}</summary><pre>{'Source: ' + source[0] + ' [' + source[1] + ']'}</pre></details>
       {/if}
     {/snippet}
     {#snippet actions()}

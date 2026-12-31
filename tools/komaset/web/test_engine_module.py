@@ -24,9 +24,6 @@ import komaset  # noqa: E402
 REPO = HERE.parents[2]
 ENGINE = REPO / "tools" / "komaapp" / "src" / "engine" / "engine.js"
 SRC = ENGINE.read_text()
-HTML = (HERE / "koma-setup.html").read_text()
-PAGE_ENGINE = HTML[HTML.index('<script>\n"use strict";'):]
-PAGE_ENGINE = PAGE_ENGINE[:PAGE_ENGINE.index("</script>")]
 MAP = HERE.parent / "settings-map.json"
 TD = HERE / "testdata"
 
@@ -66,10 +63,6 @@ def run_module(prog, stdin=""):
 
 
 class ModuleParity(unittest.TestCase):
-    def test_functions_identical_to_page(self):
-        for name in LIFTED:
-            self.assertEqual(function_text(SRC, name), function_text(PAGE_ENGINE, name), name)
-
     def test_constants(self):
         for tok in ("CS_OFF_DEFAULT = 0x0ffc", "CS_SIZE = 4", "CS_ALGO = 'u32-sum-of-u16be'", "'MG1H'", "'KOMA'",
                     "KOMA_OFF = 0x%x" % komaset.KOMA_OFF, "KOMA_VER_OFF = 0x8b4", "BLOCK_SIZE = 4096",

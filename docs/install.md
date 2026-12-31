@@ -2,139 +2,93 @@
 
 # Install
 
-You can put Koma on the camera [from the browser](#in-the-browser), with [the app](#the-app) or [by hand](manual-install.md).
+Install Koma [in your browser](#in-the-browser), with [the desktop app](#the-app), or [manually](manual-install.md).
 
-You need:
+## What you need
 
-- an original GR DIGITAL (2005) with a fully charged battery
-- a card reader and an empty, camera-formatted SD card of 2 GB or less for setup. Keep your photos on a separate card
-- Ricoh's 2.40 update, [`gr-240.exe`](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/exe/gr-240.exe), from [Ricoh's GR DIGITAL firmware page](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html). Leave it unopened. The `qrflect3` file inside it also works
+- An original **Ricoh GR DIGITAL (2005)** with a **fully charged battery**.
+- A card reader and one empty, camera-formatted **standard SD card (2 GB or less)** for setup (keep your photos on a separate card).
+- Ricoh's official 2.40 update, [`gr-240.exe`](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/exe/gr-240.exe), from [Ricoh's GR DIGITAL firmware page](https://www.ricoh-imaging.co.jp/english/r_dc/download/firmware/grd/win.html). Leave it unopened (even on macOS)—Setup reads it directly.
 
-| File | SHA-256 |
-|---|---|
-| `gr-240.exe` | `e9257cbd89cd3f07163ef8700a9143121ecb69ecee94c1c935c7b7486fafa555` |
-| `qrflect3` | `de00e03d563fd1bdd0a2a925761b1a029993425049841119e3e83eef990c783b` |
+> [!IMPORTANT]
+> Never cut power or open the battery door during a firmware update or installation, and keep your setup card and backup safe.
 
-> Flashing modified firmware can make the camera unusable. Never cut power during an update or installation, and keep your backup and the setup card.
+## In the browser (recommended)
 
-## In the browser
+Open **[Koma Setup](https://overscanindustries.github.io/koma/)** in desktop **Chrome** or **Edge** (or download [`koma-setup.html`](../tools/komaset/web/koma-setup.html) locally). Everything runs in your browser; nothing is uploaded.
 
-Open **[Koma Setup](https://overscanindustries.github.io/koma/)** in Chrome or Edge on a computer. Or download [`koma-setup.html`](../tools/komaset/web/koma-setup.html) and open it as a local file. The files you choose stay in the browser.
+### First-time installation
 
-### First installation
+1. Click **Install Koma**, then **Get started**. Setup shows how to check your camera's firmware version.
+2. Back up and format your 2 GB setup card in the camera, then select Ricoh's `gr-240.exe`. Setup builds and verifies Koma locally and writes the setup card.
+3. Run the camera's firmware update using the button combination shown (**Movie** dial → hold **▲ Flash** + **Zoom +**, then **▶ Playback** → **RIGHT** → **MENU/OK**). Wait about 3 minutes until playback returns, then power off with the card still inside.
+4. Turn the dial to a photo mode and power on normally. Koma installs itself into internal memory. There is no completion screen: wait at least a minute until card activity stops, then power off.
+5. Put the card back in your computer. Setup verifies the installation report and saves your backup.
+6. Power on the camera **without a card** and confirm **SETUP → KOMA VERSION** shows `2.40K1.1`.
 
-1. Choose **Install Koma**, then **Get started**. Setup shows how to read the camera's firmware version.
-2. Back up the card, then choose Ricoh's `gr-240.exe`. Setup builds Koma from it and writes the card.
-3. Start the camera's update with the buttons shown. It takes about three minutes. Leave the camera on until playback returns, then turn it off with the card in.
-4. Turn the camera on normally. Koma installs itself in the camera. There is no completion screen: wait at least a minute and until the card is idle, then turn it off.
-5. Put the card back in the computer. Setup reads the camera's report and saves the backup.
-6. Start the camera without a card and check SETUP > KOMA VERSION.
-
-If the camera has firmware earlier than 2.40, choose **Earlier than 2.40**. Setup installs Ricoh's update first.
+If your camera is on firmware earlier than 2.40, choose **Earlier than 2.40**—Setup upgrades it to stock 2.40 first.
 
 ### Update from Koma 1.0
 
-Choose **Install Koma**, then **I already use Koma**, and select a new, unedited photo from the camera. Setup still needs Ricoh's file, because it does not include Ricoh's code. The camera's firmware is not flashed again, and your looks and settings stay.
+Click **Install Koma**, then **I already use Koma**, and choose a recent unedited photo from the camera. Setup still asks for Ricoh's `gr-240.exe` to build the package locally, skips the firmware flash, and keeps your looks and settings.
 
-If the camera starts Koma from `GRMOD.BIN` on a card, that copy overrides the one in the camera. Remove it from the card after updating.
+If you previously booted Koma from `GRMOD.BIN` on a shooting card, remove that file after updating—a card copy overrides the internal copy.
+
+### Everyday cards (SD, SDHC, SDXC)
+
+Once Koma is installed in the camera, shooting cards need no Koma files.
+
+- Cards over 2 GB must be **FAT32 with 16 KB or 32 KB clusters** (exFAT and 4 KB / 8 KB clusters are not supported).
+- If a card isn't recognized, back up its files first and format it in the camera using **SETUP → FORMAT [CARD]** (never choose internal memory).
+
+### Keep Koma on a 2 GB SD card instead
+
+Under **Advanced options**, choose **Use an SD card**. Koma then loads only when that card (2 GB or less) is inserted.
 
 ### If power is lost during installation
 
-Keep the setup card and its files. If the camera is still writing, leave the power on. Once it is off, put the card in your computer and choose **The power went off** or **Finish an interrupted installation**. Save the report and any backup to your computer. If Setup cannot match the card to this session, keep the original unchanged and follow the prompts with a separate empty card.
+Keep the setup card and its files untouched. Once the camera is off, put the card back in your computer and click **The power went off** or **Finish an interrupted installation**. Setup saves the report and any verified backup, then resumes cleanly. Only use a `KOMABAK.BIN` verified by Setup; see [manual recovery](manual-install.md#recovering-from-a-power-cut) if needed.
 
-A file named `KOMABAK.BIN` may be incomplete. Only use a backup that Setup verified. To start the previous version from that backup, copy it to a separate empty card of 2 GB or less as `GRMOD.BIN`. If Setup asks for a verified backup you don't have, stop and see [manual recovery](manual-install.md).
+### Uninstall and restore stock 2.40
 
-### Everyday cards
-
-With Koma in the camera, cards need no Koma files. Cards over 2 GB must be FAT32 with 16 KB or 32 KB clusters; the camera refuses 4 KB and 8 KB. If a card does not work, back it up and use SETUP > FORMAT [CARD] in the camera. This erases the card.
-
-### Keep Koma on the card instead
-
-Under **Advanced options**, choose **Use an SD card**. Koma then runs only with that card, which must be 2 GB or less.
-
-### Uninstall
-
-Choose **Uninstall Koma**. Setup removes Koma from the camera, checks the report, then restores Ricoh's 2.40 firmware.
+Click **Uninstall Koma** in Koma Setup. Setup removes Koma from internal memory, checks the report, and restores stock Ricoh 2.40.
 
 ## The app
 
-The app needs Python 3.10 or newer and libusb. Run `koma` to open it at `http://localhost:8765/`; press Ctrl-C to quit. Use `koma --tray` to run it in the menu bar or system tray.
+The Koma desktop app requires Python 3.10+ and `libusb`.
 
-For the tray icon and the webcam, use this on any system:
-
-```
+```sh
 pipx install "koma-gr[tray,webcam] @ https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl"
 ```
 
-To update an app you installed earlier, add `--force`. If you installed it with Homebrew, run `brew uninstall koma` first.
+Add `--force` when upgrading an earlier installation.
 
-### macOS
+- **macOS:** run `brew install pipx libusb` first.
+- **Linux:** install `libusb` if needed (Debian/Ubuntu: `sudo apt install libusb-1.0-0`), then run `koma --install-udev-rule` (or save `SUBSYSTEM=="usb", ATTR{idVendor}=="05ca", ATTR{idProduct}=="2218", TAG+="uaccess"` to `/etc/udev/rules.d/70-koma-gr.rules` and run `sudo udevadm control --reload-rules && sudo udevadm trigger`).
+- **Windows:** install [pipx](https://pipx.pypa.io) (`py -m pip install --user pipx && py -m pipx ensurepath`, then open a new terminal). `libusb` is bundled. Install the WinUSB driver once per computer using [Zadig](https://zadig.akeo.ie):
+  1. On the camera, set **SETUP → USB CONNECTION = ORIGINAL**, turn the camera **on**, then plug in USB.
+  2. In Zadig, choose **Options → List All Devices**, select USB ID `05CA 2218`, set the driver to **WinUSB**, and click **Install Driver** (or **Replace Driver**).
 
-```
-brew install pipx libusb
-pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
-```
+### Run & check USB
 
-### Linux
-
-```
-pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
-```
-
-libusb is usually installed already; if `koma doctor` says it is not, install it (Debian and Ubuntu: `sudo apt install libusb-1.0-0`).
-
-Run `koma --install-udev-rule` to install the required udev rule. It asks for an administrator password. To install it by hand, save this line as `/etc/udev/rules.d/70-koma-gr.rules`:
-
-```
-SUBSYSTEM=="usb", ATTR{idVendor}=="05ca", ATTR{idProduct}=="2218", TAG+="uaccess"
+```sh
+koma doctor   # verify USB dependencies and drivers
+koma          # open the app at http://localhost:8765/ (Ctrl-C quits)
+koma --tray   # run in the menu bar / system tray
 ```
 
-then run `sudo udevadm control --reload-rules && sudo udevadm trigger` and replug the camera.
+> [!TIP]
+> Always set **SETUP → USB CONNECTION = ORIGINAL**, turn the camera **on first**, and then plug in the USB cable.
 
-### Windows
+### Set up the camera from the app
 
-Install [pipx](https://pipx.pypa.io) (`py -m pip install --user pipx`, then `py -m pipx ensurepath` and open a new terminal), then:
+Open `koma` and follow the guided setup (or open **Settings → Update Koma** to update from 1.0 without reflashing).
 
-```
-pipx install https://github.com/overscanindustries/koma/releases/download/v1.1.0/koma_gr-1.1.0-py3-none-any.whl
-```
+| | |
+|---|---|
+| <img src="assets/screens/setup-ricoh-file.png" alt="Choose Ricoh's 2.40 file" width="400"> | <img src="assets/screens/setup-card.png" alt="Card written and verified" width="400"> |
+| Choose Ricoh's 2.40 file. | Setup writes and verifies the card. |
+| <img src="assets/screens/setup-buttons.png" alt="Button combination on the back of the camera" width="400"> | <img src="assets/screens/setup-writing.png" alt="Camera writing firmware" width="400"> |
+| Follow the on-camera button guide. | Leave the camera on while the lamp blinks. |
 
-libusb comes with the package.
-
-Windows also needs the WinUSB driver for the camera, once per computer:
-
-1. On the camera, set SETUP > USB CONNECTION to ORIGINAL. Turn the camera on, then plug in the USB cable.
-2. Download Zadig from [zadig.akeo.ie](https://zadig.akeo.ie) and run it.
-3. Choose Options > List All Devices, then pick the device whose USB ID reads `05CA 2218` (it may show as GR DIGITAL or with no name).
-4. Set the driver to WinUSB and click Install Driver (or Replace Driver).
-5. Run `koma doctor`. The `camera driver` line should read WinUSB.
-
-To undo, uninstall the device in Device Manager and tick the box that deletes its driver.
-
-### Check
-
-Run `koma doctor` to check USB dependencies and drivers. The camera does not need to be plugged in.
-
-### Set up the camera with the app
-
-Open the app and follow setup. For a camera that already runs Koma 1.0, open Settings > Update Koma. The update needs no firmware flash.
-
-<img src="assets/screens/setup-ricoh-file.png" alt="Setup step Prepare card: Choose Ricoh's file, with a link to Ricoh's download page" width="640">
-
-Choose Ricoh's file when setup asks for it.
-
-<img src="assets/screens/setup-card.png" alt="Setup step Prepare card: the card is written and read back, and the card is ready" width="640">
-
-Setup writes the firmware to the card and reads it back.
-
-<img src="assets/screens/setup-buttons.png" alt="Setup step Install Koma: a drawing of the camera's back with the three buttons to hold numbered" width="640">
-
-Setup shows each button to press on the camera.
-
-<img src="assets/screens/setup-writing.png" alt="Setup step Install Koma: the camera writes the Koma firmware, with a timer and a warning to keep the camera on" width="640">
-
-Do not touch the camera or cut power while the lamp blinks.
-
-Choose **On this card** to keep Koma on the setup card. Choose **In the camera** to use Koma with other cards, including FAT32 SDHC and SDXC cards. The camera's updater needs the small card for setup in either case.
-
-<img src="assets/screens/setup-where.png" alt="Setup step Install Koma: choose where Koma goes, On this card or In the camera" width="640">
+Choose **In the camera** to use Koma with any card (including FAT32 SDHC/SDXC), or **On this card** to keep Koma on the 2 GB setup card.

@@ -62,7 +62,7 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | Address | Meaning | Tag |
 |---|---|---|
 | `0x1c000` | Load and entry address | `STATIC` |
-| `0x1c0ac..0x1c0bc` | `.data` copy loop in the reset code (skipped: source equals destination) ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0x1c0ac..0x1c0bc` | `.data` copy loop in the reset code (skipped: source equals destination) (fn table) | `STATIC` |
 | `0x1c054..0x1c184` | Reset code: SVC, IRQ, FIQ stacks only | `STATIC` |
 | `0x1c1d8` | Return to the Monitor; R0 = 0 through `0x235964`, else reset trampoline (`0x1c1e8`) | `STATIC`, `EMU` |
 | `0x1c214` | IRQ entry: reads INTC pending `+0x10`, mask `+0x08`; dispatches bits 1..17 then 0 | `STATIC` |
@@ -73,13 +73,13 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x26420` | Only writer of the SD command register ([01](01-hardware-and-memory-map.md)) | `STATIC` |
 | `0x1cf58`, `0x1c530`, `0x60f5c` | C init; `KernPool` creation chain (`0x70000`) | `STATIC` |
 | `0x1cfb4` | Task create (priorities from arguments) | `STATIC` |
-| `0x1dea4`, `0x28800` | Nucleus task create; task-create path for `tScript` / `tOpeMain` (priority `0x50`) ([fn table](../../analysis/sibling-arm-diff/feature-table.md), [master firmware](../../analysis/master-firmware/README.md)) | `STATIC` |
-| `0x1e3ac` | Boot banner: header version and build date ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
+| `0x1dea4`, `0x28800` | Nucleus task create; task-create path for `tScript` / `tOpeMain` (priority `0x50`) (fn table, master firmware) | `STATIC` |
+| `0x1e3ac` | Boot banner: header version and build date (code map) | `STATIC` |
 | `0x1e444` | Reads main-info `+0x12` into `0x1a8c00/04` | `STATIC` |
 | `0x1e468..0x1e490` | Allocates a 128 KB block headed by `0x1a8bfc` | `STATIC` |
 | `0x1e7ac` | Startup function on `MainCtrl`: settings load, service keys, update gate, script wait. Forces RAM `0xae` to `0x1c` | `STATIC` |
 | `0x1e98c` | Sets `0x23a88c`/`0x23a888` if RIGHT + TELE and pin `0x38` low for 25 polls | `STATIC` |
-| `0x1ea6e` | DOWN + WIDE test: stores 1 in `0x1bd240` (store `0x1ea7c`, literal pool `0x1ebc4`) ([stock options](../../analysis/stock-options/README.md)) | `STATIC` |
+| `0x1ea6e` | DOWN + WIDE test: stores 1 in `0x1bd240` (store `0x1ea7c`, literal pool `0x1ebc4`) (stock options) | `STATIC` |
 | `0x1ea82`, `0x1ea8e` | Service-key test; `0x53b0c(1)` | `STATIC` |
 | `0x1eae8` | Waits on event mask 2 or 4 | `STATIC` |
 | `0x1eb22` | Update gate: UP + TELE + dial 1/10/9, or invalid info | `STATIC` |
@@ -87,9 +87,9 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x1eb74` | `/ATA1/QUICKVER.UP` check | `STATIC` |
 | `0x1ec12` | After a successful update: flags, then `0x32b74` | `STATIC` |
 | `0x1ec74` | Skip path; other key combinations | `STATIC` |
-| `0x1ede0` | Waits for the camera task's `0x2200`/`0x2209` acknowledgement during startup ([power-on diag](../../analysis/spare-poweron-diag/README.md)) | `STATIC` |
-| `0x1ef90`, `0x293f4` | Special-start classifier (tests `0x4fbcc(2)`, `(3)`, `(1)`); camera-state setter, `0x293f4(2)` starts the lens ([power-on diag](../../analysis/spare-poweron-diag/README.md), [stall](../../analysis/stall/ROOT-CAUSE.md)) | `STATIC` |
-| `0x1effa` | `NADJ0001.ADJ` probe (called at `0x1e88c`, `0x1ea32`): unless `0x3e8ec()` returns 1, opens and closes `/ATA1/RADJ/NADJ0001.ADJ`, sets `0x1a8c1a`, then `0x31a14(0x8000, n)` sends `0x1102` to the file task ([04](04-application-architecture.md), [store recipes](../../analysis/store-recipes/README.md)) | `STATIC` |
+| `0x1ede0` | Waits for the camera task's `0x2200`/`0x2209` acknowledgement during startup (power-on diag) | `STATIC` |
+| `0x1ef90`, `0x293f4` | Special-start classifier (tests `0x4fbcc(2)`, `(3)`, `(1)`); camera-state setter, `0x293f4(2)` starts the lens (power-on diag, stall) | `STATIC` |
+| `0x1effa` | `NADJ0001.ADJ` probe (called at `0x1e88c`, `0x1ea32`): unless `0x3e8ec()` returns 1, opens and closes `/ATA1/RADJ/NADJ0001.ADJ`, sets `0x1a8c1a`, then `0x31a14(0x8000, n)` sends `0x1102` to the file task ([04](04-application-architecture.md), store recipes) | `STATIC` |
 | `0x1f090` | Predicate; console goes to USB only if it is not 1 | `STATIC` |
 | `0x1f09c` | Version screen (DOWN + TELE); sets the Monitor version datum `0x1a8c08/0c` | `STATIC` |
 | `0x1f1b8` | RIGHT + WIDE 20 s screen | `STATIC` |
@@ -116,13 +116,13 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x32b74` | Power-off wrapper (end of update) | `STATIC` |
 | `0x32b8c..0x32de1` | Shutdown body: settings save, CPU1 specials, `0x4fcaa` | `STATIC` |
 | `0x4fbcc` | Key-combination wrapper (`n` = 1 service, 2 update, 4 shutdown, 5 UP + WIDE) | `STATIC` |
-| `0x52900`, `0x5290c`, `0x521dc` | Update failure path; battery poll for the update gate; battery voltage read from CPU1 register `0x1e` ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0x52900`, `0x5290c`, `0x521dc` | Update failure path; battery poll for the update gate; battery voltage read from CPU1 register `0x1e` (fn table) | `STATIC` |
 | `0x5d18c` | Update orchestration; returns 1 when no store write happened | `STATIC` |
 | `0x5ceac` | Calls `0x32430(1,0)`: no screen, power-off path ([03](03-firmware-image-and-update-format.md)) | `STATIC` |
 | `0x62bbc` | Magic compare (literal `0x177894`) | `STATIC` |
 | `0x62c42` | Main-info validity body | `STATIC` |
 | `0x62cf0` | Weighted checksum routine | `EMU` |
-| `0x62d76` | Header validator; windows type 1 `[0,0xfc00)`, 2/3/7 `[0x1c000,0x406800)`, 6 `[0,0x1000000)` | `STATIC` |
+| `0x62d76` | Header validator; windows type 1 `0,0xfc00)`, 2/3/7 `[0x1c000,0x406800)`, 6 `[0,0x1000000)` | `STATIC` |
 | `0x639c0` | Type admission (1, 2, 3, 6); no direct caller | `STATIC` |
 | `0x63574` | Block-fits-buffer (`0x10000`) check | `STATIC` |
 | `0x63b88` | Program main; refuses > `0x2f0000` after the info erase | `STATIC` |
@@ -142,10 +142,10 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x26b04`, `0x26b10` | Console to USB; console router (flag `0x1a9028`) | `STATIC` |
 | `0x27e38`, `0x27f50` | Dumps to `FPROM.DAT` / `IFPROM.DAT` (read-only to flash) | `STATIC` |
 | `0x28a60` | UART/INTC preparation wrapper before a Monitor return | `STATIC`, `EMU` |
-| `0x3dfe8` | `/ATA1/TEMPLATE` voice-memo probe at init (-> `0x3e1e0`) ([hidden modes](../../analysis/hidden-modes/README.md)) | `STATIC` |
+| `0x3dfe8` | `/ATA1/TEMPLATE` voice-memo probe at init (-> `0x3e1e0`) ([hidden modes) | `STATIC` |
 | `0x534be`, `0x534f4`, `0x5317a` | USB console writer chain; drops output while `0x1bd294 == 0` | `STATIC` |
-| `0x53564` | Sets `0x1bd294`; sends a 12-byte `c1 20` notification; called from `0xd9366` ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
-| `0x538bc` | USB event router: to `0xca8a4` when `0x1bd2c8 == 0`, else to `0xcda50` ([live-view USB](../../analysis/liveview/usb/README.md)) | `STATIC` |
+| `0x53564` | Sets `0x1bd294`; sends a 12-byte `c1 20` notification; called from `0xd9366` (fn table) | `STATIC` |
+| `0x538bc` | USB event router: to `0xca8a4` when `0x1bd2c8 == 0`, else to `0xcda50` (live-view USB) | `STATIC` |
 | `0x53734` | tDcx entry; stores selector in `0x1bd2c8` | `STATIC` |
 | `0x53b0c` | Creates tDcx | `STATIC` |
 | `0x54020` | tAdjust / terminal task; gets qADJUSTUSB into `0x1bd394` | `STATIC` |
@@ -179,9 +179,9 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x138ae8` | Sub-dispatcher: `0x54` dump, `0x55` restore | `STATIC` |
 | `0xcda50`, `0xcdbb0` | Second USB line handler (state `0x1bd2cc`); CR line assembler | `STATIC` |
 | `0xd0e86..0xd0f08` | `UEEF1` guard (screen `0x1a`, power-off) | `STATIC` |
-| `0xd095c` | Service-engine `U`-group handler, called by `0x54164`. Sub-commands `0xb4..0xfe` go through a `tbh` table at `0xd0a1c` to targets `0xd0cae..0xd240e`, so the handler is about 5.4 KB. Earlier analyses called it an 84-instruction stub; that figure was a Ghidra artifact. GR 2.40 has no `PARAM.DAT` string; the GX8 equivalent is `0xb2b68` ([PARAM.DAT](../../analysis/param-dat-sibling/README.md)) | `STATIC` |
-| `0xd0d5a`, `0xd0dde`, `0xd0ee0` | Engine command handlers; `0xd0dde` is the flash-dump case reached for engine byte `0xe1` through `0xd0a1c`; `0xd0ee0` leads to the opcode interpreter `0xd17d4` ([08](08-card-scripts-and-service-terminal.md), [fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
-| `0xd1ab0`, `0xd1abe`, `0xd1ac2`, `0xd1cec` | Engine read/write primitives and helpers ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0xd095c` | Service-engine `U`-group handler, called by `0x54164`. Sub-commands `0xb4..0xfe` go through a `tbh` table at `0xd0a1c` to targets `0xd0cae..0xd240e`, so the handler is about 5.4 KB. Earlier analyses called it an 84-instruction stub; that figure was a Ghidra artifact. GR 2.40 has no `PARAM.DAT` string; the GX8 equivalent is `0xb2b68` (PARAM.DAT) | `STATIC` |
+| `0xd0d5a`, `0xd0dde`, `0xd0ee0` | Engine command handlers; `0xd0dde` is the flash-dump case reached for engine byte `0xe1` through `0xd0a1c`; `0xd0ee0` leads to the opcode interpreter `0xd17d4` ([08](08-card-scripts-and-service-terminal.md), fn table) | `STATIC` |
+| `0xd1ab0`, `0xd1abe`, `0xd1ac2`, `0xd1cec` | Engine read/write primitives and helpers (fn table) | `STATIC` |
 | `0xd1c30`, `0xd1d4c`, `0xd1e70` | Engine letter handlers `V`, `W`, `X` (`X` selects the region base, `X12C0` -> `0x08010000`) ([08](08-card-scripts-and-service-terminal.md)) | `STATIC` |
 | `0xd17d4` | Opcode interpreter (`0x5c` dump, `0x5d` erase, `0x5e` dump); `UEE` second-byte dispatch | `STATIC` |
 | `0x115148` | memset that can run `0x4000` B past an allocation | `STATIC` |
@@ -205,13 +205,13 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x5f3f0`, `0x5f500` | Device-descriptor patcher; PID selector by USB mode ([07](07-usb-protocol.md)) | `STATIC` |
 | `0x5fda8` | Configured-state check (`0x70 == 0x30`) | `STATIC` |
 | `0x606c8` | SETUP dispatcher | `STATIC` |
-| `0x60100`, `0x60530`, `0x60628` | M66592-family controller setup (`PINCFG \|= 0x8100`, `SYSCFG \|= 0x180`); USB clock-down suspend; USB `TESTMODE` ([01](01-hardware-and-memory-map.md), [live-view USB](../../analysis/liveview/usb/README.md)) | `STATIC` |
+| `0x60100`, `0x60530`, `0x60628` | M66592-family controller setup (`PINCFG \|= 0x8100`, `SYSCFG \|= 0x180`); USB clock-down suspend; USB `TESTMODE` ([01](01-hardware-and-memory-map.md), live-view USB) | `STATIC` |
 | `0xb2560` | File-system sector function (ops 1-3 read, 4-6 write) | `INFERRED` |
-| `0xb7954` | Directory reader (from readdir `0x5644c`); its root end tests at `0xb7992` and `0xb79ca` use the FAT16 `RootEntCnt`, which is 0 on FAT32 ([root -NLST](../../analysis/sdhc/widefs/ROOT-NLST-64GB.md)) | `STATIC` |
+| `0xb7954` | Directory reader (from readdir `0x5644c`); its root end tests at `0xb7992` and `0xb79ca` use the FAT16 `RootEntCnt`, which is 0 on FAT32 (root -NLST) | `STATIC` |
 | `0xc4acc`, `0x3d4a4` | USB mode from `0x1b0d7`; `0x08010017 == 0xff` forces mode 0 | `STATIC` |
 | `0xc4b64` | Switch to PTP mode | `STATIC` |
-| `0xcaa5c`, `0xcac64`, `0xcb0d4` | Frame send helpers (ZLP / divide convention); `0xcaa5c` sends nothing for length 0, which is why root `-NLST /EXT0` hangs on a FAT32 card ([live-view USB](../../analysis/liveview/usb/README.md), [root -NLST](../../analysis/sdhc/widefs/ROOT-NLST-64GB.md)) | `HW` |
-| `0xcb6c4` | Command-protocol transfer state machine ([07](07-usb-protocol.md), [live-view USB](../../analysis/liveview/usb/README.md)) | `STATIC` |
+| `0xcaa5c`, `0xcac64`, `0xcb0d4` | Frame send helpers (ZLP / divide convention); `0xcaa5c` sends nothing for length 0, which is why root `-NLST /EXT0` hangs on a FAT32 card (live-view USB, root -NLST) | `HW` |
+| `0xcb6c4` | Command-protocol transfer state machine ([07](07-usb-protocol.md), live-view USB) | `STATIC` |
 | `0xcbd64` | `-CCTL` argument parser | `STATIC` |
 | `0xcc384` | `CWD` | `STATIC` |
 | `0xcc434` | `RETR` | `HW` |
@@ -234,8 +234,8 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0xcd6cc`, `0xcd73c` | `-RTST`, `-FDAT` | `HW` |
 | `0xcd7c8` | `-ABOR` | `STATIC` |
 | `0x131b3a` | `UsbShutter` task: posts `(8,1)` | `STATIC` |
-| `0xd8c54`, `0xd8ca2` | Descriptor-request handler; descriptor selection ([07](07-usb-protocol.md), [fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
-| `0xd931e`, `0xd9366`, `0xd9372` | Vendor request `0x22`: handler; notification call (`0x53564`); stage-5 routing target ([07](07-usb-protocol.md), [fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0xd8c54`, `0xd8ca2` | Descriptor-request handler; descriptor selection ([07](07-usb-protocol.md), fn table) | `STATIC` |
+| `0xd931e`, `0xd9366`, `0xd9372` | Vendor request `0x22`: handler; notification call (`0x53564`); stage-5 routing target ([07](07-usb-protocol.md), fn table) | `STATIC` |
 | `0x1fb400` | USB command table: 35 records of 36 B | `STATIC` |
 | `0x1fb910` | `-CCTL` sub-command table | `STATIC` |
 | `0x235184` | "USB MASS STORAGE" | `STATIC` |
@@ -258,13 +258,13 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x641ec` | The firmware's only `rand()`-like routine (not a grain source) ([06](06-image-pipeline-and-color.md)) | `STATIC` |
 | `0x645c0`, `0x6490c` | ECC status (uncorrectable only) | `STATIC` |
 | `0x64614`, `0x6462c` | Chip-ID read; device ID compare only; cache `0x1bec28` | `STATIC` |
-| `0x646a4`, `0x64764`, `0x647c8` | Range check; lock one block; unlock one block (one target block per operation) ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0x646a4`, `0x64764`, `0x647c8` | Range check; lock one block; unlock one block (one target block per operation) (fn table) | `STATIC` |
 | `0x64b1c` | Bad-block marker (first page only) | `STATIC` |
 | `0x64d24`, `0x64d5c`, `0x64d6e`, `0x64f04`, `0x64f70` | Block operations (never lock-tight) | `STATIC` |
 | `0x64d80` | Raw physical read (no table translation) | `STATIC` |
 | `0x64838`, `0x649a8`, `0x64b88` | OneNAND program setup; erase ([03](03-firmware-image-and-update-format.md)) | `STATIC` |
 | `0x64930`, `0x64a74` | DataRAM / spare-area transfer ([03](03-firmware-image-and-update-format.md)) | `STATIC` |
-| `0x64c1c`, `0x64c58`, `0x64cc4` | Readers of the geometry table `0x177978` ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0x64c1c`, `0x64c58`, `0x64cc4` | Readers of the geometry table `0x177978` (fn table) | `STATIC` |
 | `0x670d0`, `0x67134`, `0x678cc` | `/IROM` writers; guard | `STATIC` |
 | `0x8a790` | Polling gate, skipped when `0x2c9e48 == 0` | `STATIC` |
 | `0x177978` | Geometry table: `+0` valid, `+2` device ID, `+6` 512 blocks, `+8` 64 pages, `+0xa` 2 sectors | `STATIC` |
@@ -280,7 +280,7 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x5df84` | Image decoder wrapper (semaphore `0x2bfccc`, timeout 2000) | `EMU` |
 | `0x5df54`, `0x5df6c` | JPEG success / error callbacks | `EMU` |
 | `0x5e7ce`, `0x1714e4` | Resize wait; resize start | `STATIC` |
-| `0x68ab0`, `0x69354` | CCD window 3320 x 2475; RAW packer chooser (`0xde6d8`, `0x94484`, `0xde12c`) ([pixel access](../../analysis/pixel-access/README.md)) | `STATIC` |
+| `0x68ab0`, `0x69354` | CCD window 3320 x 2475; RAW packer chooser (`0xde6d8`, `0x94484`, `0xde12c`) (pixel access) | `STATIC` |
 | `0x6e164` | Bracket getter/validator | `STATIC` |
 | `0x6e588` | Mono mode getter: 0 color, 1 B&W, 2 TE | `STATIC` |
 | `0x8e3d0` | Stock image load (menu header art, shutdown image `(5)`); waits on `0x2a2f4` | `STATIC`; art `HW` |
@@ -316,37 +316,37 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x9665e` | `bl 0x91e78`; enhancer override point | `STATIC` |
 | `0x9670c` | Semaphore wait on `[0x1f4dd8]` (timeout 500) | `EMU` |
 | `0x9733a` | Normal shot; full-press call at `0x973e4` | `EMU` |
-| `0x97694`, `0x9e3dc` | VD wait loop; per-iteration wait. `0x97694` and `0xa0650` are further callers of the upload path `0x90278` ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
-| `0x97aee` | Long-exposure dark frame (two frames when `cp+0xa` > 4); second capture `0x1199b4` (DMA subtract `0x16e4e4`), hot-pixel pass `0x119e18` ([06](06-image-pipeline-and-color.md), [pixel access](../../analysis/pixel-access/README.md)) | `STATIC` |
-| `0x99988` | Fills the live-view ring pointer tables (Y `0x2cf640`, CbCr `0x2cf658`) ([06](06-image-pipeline-and-color.md), [live-view frames](../../analysis/liveview/frames/README.md)) | `STATIC` |
+| `0x97694`, `0x9e3dc` | VD wait loop; per-iteration wait. `0x97694` and `0xa0650` are further callers of the upload path `0x90278` (code map) | `STATIC` |
+| `0x97aee` | Long-exposure dark frame (two frames when `cp+0xa` > 4); second capture `0x1199b4` (DMA subtract `0x16e4e4`), hot-pixel pass `0x119e18` ([06](06-image-pipeline-and-color.md), pixel access) | `STATIC` |
+| `0x99988` | Fills the live-view ring pointer tables (Y `0x2cf640`, CbCr `0x2cf658`) ([06](06-image-pipeline-and-color.md), live-view frames) | `STATIC` |
 | `0x9af40` | Manual WB R/B clamp, `0x10..0x310` (`0x1b074`, `0x1b076`) ([06](06-image-pipeline-and-color.md)) | `STATIC` |
 | `0x34004` | Post-shot resume dispatch into `0x95cd0` ([06](06-image-pipeline-and-color.md)) | `STATIC` |
 | `0x825c8` | Stock histogram; reads the live-view ring ([06](06-image-pipeline-and-color.md)) | `STATIC` |
 | `0x985a0`, `0x33670` | Callers: `0x33670` -> `0x985a0` -> `0x92050` -> `0x8ffc8(0x22)` | `EMU` |
 | `0x9dfb5`, `0x9e058`, `0x9e0ec` | Frame callback; clear / set `0x12014044` bit 0 with INTC bit 3 | `STATIC` |
 | `0xa0840` | WB/CL-BKT one-exposure, three-develop loop | `STATIC` |
-| `0xa0650..0xa1056` | AE-bracket block holding the CL-BKT loop `0xa0840` ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
-| `0x40518` | AE-bracket step setter ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
+| `0xa0650..0xa1056` | AE-bracket block holding the CL-BKT loop `0xa0840` (code map) | `STATIC` |
+| `0x40518` | AE-bracket step setter (code map) | `STATIC` |
 | `0xa32dc`, `0xa343c`, `0xa3644`, `0xa39bc` | Lens shading: apply, upsample, fallback, WB-bracket gate | `STATIC` |
 | `0xafd20` | Second develop pass; rewrites color registers | `STATIC`, `HW` |
 | `0xafd3e` | Pass-2 hook (-> `0x8ff0e`) | `HW 2026-11-06 main` |
 | `0xde6d8`, `0xde12c` | RAW packers (16 -> 12 bit ARM; `KizRawArrange`) | `STATIC` |
 | `0xdf10c`, `0x690f8` | DNG re-develop (`RIMG0001.DNG` + `.PRM`) | `STATIC` |
 | `0x10f984` | JPEG rate control (adaptive scale, floor `0x14`) | `STATIC` |
-| `0x10f1dc`, `0x10f2ec`, `0x10f3cc`, `0x10f5d4` | Rate-control helpers; `0x10f2ec` maps (size, quality) to bits per pixel x 10 from the store; `0x10f5d4` nominal bpp ([JPEG quality](../../analysis/jpeg-quality/README.md), [fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0x10f1dc`, `0x10f2ec`, `0x10f3cc`, `0x10f5d4` | Rate-control helpers; `0x10f2ec` maps (size, quality) to bits per pixel x 10 from the store; `0x10f5d4` nominal bpp (JPEG quality, fn table) | `STATIC` |
 | `0x10fb50`, `0x110110` | JPEG scale-floor sites ([06](06-image-pipeline-and-color.md)) | `STATIC` |
-| `0x110464`, `0x1104d8` | JPEG fast-path test; header-size producers ([06](06-image-pipeline-and-color.md), [writers](../../analysis/emu-writers/README.md)) | `STATIC` |
-| `0x11194c`, `0x111bf6`, `0x201ec8` | Post-encode size setters; flag ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
+| `0x110464`, `0x1104d8` | JPEG fast-path test; header-size producers ([06](06-image-pipeline-and-color.md), writers) | `STATIC` |
+| `0x11194c`, `0x111bf6`, `0x201ec8` | Post-encode size setters; flag (writers) | `STATIC` |
 | `0x112120` | MakerNote builder | `STATIC` |
-| `0x1120e4`, `0x11294a` | MakerNote globals init; tag `0x1001` 48-byte record builder (IMG SET into byte 40 via `0x6f768`) ([fn table](../../analysis/sibling-arm-diff/feature-table.md), [06](06-image-pipeline-and-color.md)) | `STATIC` |
-| `0x112746` | Zero-length memset that leaves Camera Info entry `0x10` unwritten ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0x1120e4`, `0x11294a` | MakerNote globals init; tag `0x1001` 48-byte record builder (IMG SET into byte 40 via `0x6f768`) (fn table, [06](06-image-pipeline-and-color.md)) | `STATIC` |
+| `0x112746` | Zero-length memset that leaves Camera Info entry `0x10` unwritten (fn table) | `STATIC` |
 | `0x112578` | `Rev%4.4x` formatter | `STATIC` |
 | `0x11257b` (file `0xf677b`) | Marker patch site (`Rev024M`) | `HW` |
 | `0x112b00` | Playback resize (decode, resize, re-encode) | `STATIC` |
 | `0x116dbc`, `0x116fb8` | Software chroma NR; its gate (`cp+0x22` = 0 only) | `STATIC` |
-| `0x11703c` | Master YUV (`CamStillRecGenMasterYUV`); shading `0x11705c`, gate veneer `0x117052`, date imprint `0x117372`; Koma SELECT pass hook `0x117382` (`HW`) ([ISP](../../analysis/isp-capabilities/README.md), [06](06-image-pipeline-and-color.md)) | `STATIC` |
+| `0x11703c` | Master YUV (`CamStillRecGenMasterYUV`); shading `0x11705c`, gate veneer `0x117052`, date imprint `0x117372`; Koma SELECT pass hook `0x117382` (`HW`) (ISP, [06](06-image-pipeline-and-color.md)) | `STATIC` |
 | `0x117dc0` | JPEG dimension helper (aspect 2 latent) | `STATIC` |
-| `0x1181ba` | Second date-imprint call (path `0x118074`, gated at `0x118192`) ([pixel access](../../analysis/pixel-access/README.md)) | `STATIC` |
+| `0x1181ba` | Second date-imprint call (path `0x118074`, gated at `0x118192`) (pixel access) | `STATIC` |
 | `0x13f0b4`, `0x13f8a0` | Date-imprint entry; glyph writer into Y/UV | `STATIC` |
 | `0x163db0`, `0x1636b6` | Decoder start; DMA check | `EMU` |
 | `0x166334`, `0x166436` | CC1 LUT loop | `STATIC` |
@@ -356,16 +356,16 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 | `0x170a30`, `0x170a3c` | `0x1201401c` read / write | `STATIC` |
 | `0x170b14` | `0x12014040` writer | `STATIC` |
 | `0x193a80` | Source of the second MakerNote date | `STATIC` |
-| `0x936c0`, `0x93718` | JPEG parameter block builder ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
-| `0x93128`, `0x93222`, `0x9355a` | EXIF part (date, AE copy); MakerNote part; finaliser ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
-| `0x84c64`, `0x84c88`, `0x8564c`, `0x1c3264` | JPEG header builder; APP1/MakerNote length builder; Adobe RGB variant; end pointer ([writers](../../analysis/emu-writers/README.md), [06](06-image-pipeline-and-color.md)) | `STATIC` |
-| `0x86180`, `0x86778` | EXIF writers on shot paths ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
-| `0x86eb0` | YUV/TIFF writer ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
-| `0x89d30`, `0x89ed4` | UserComment; PrintIM ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
-| `0x68a88`, `0x938f8`, `0x87830` | DNG parameters; DNG/TIFF writer ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
+| `0x936c0`, `0x93718` | JPEG parameter block builder (writers) | `STATIC` |
+| `0x93128`, `0x93222`, `0x9355a` | EXIF part (date, AE copy); MakerNote part; finaliser (writers) | `STATIC` |
+| `0x84c64`, `0x84c88`, `0x8564c`, `0x1c3264` | JPEG header builder; APP1/MakerNote length builder; Adobe RGB variant; end pointer (writers, [06](06-image-pipeline-and-color.md)) | `STATIC` |
+| `0x86180`, `0x86778` | EXIF writers on shot paths (fn table) | `STATIC` |
+| `0x86eb0` | YUV/TIFF writer (writers) | `STATIC` |
+| `0x89d30`, `0x89ed4` | UserComment; PrintIM (writers) | `STATIC` |
+| `0x68a88`, `0x938f8`, `0x87830` | DNG parameters; DNG/TIFF writer (writers) | `STATIC` |
 | `0x9d980` | Camera Info tag 1 WB source ([06](06-image-pipeline-and-color.md)) | `STATIC` |
-| `0x8909c` | AVI writer ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
-| `0x719bc` | GT-1 lens correction, slot-1 path (flag `0x23a8a0`) ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
+| `0x8909c` | AVI writer (code map) | `STATIC` |
+| `0x719bc` | GT-1 lens correction, slot-1 path (flag `0x23a8a0`) (code map) | `STATIC` |
 
 ## ISP registers
 
@@ -410,7 +410,7 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x2571e` | Pin read (true when the data bit is 0) used by the VBUS decoder ([07](07-usb-protocol.md)) | `STATIC` |
 | `0x1f36c`, `0x1f740` | System-timer channel-0 IRQ handler; channel-2 cancel ([01](01-hardware-and-memory-map.md)) | `STATIC` |
 | `0x23ef4`, `0x240fc` | USART receive store; send ([01](01-hardware-and-memory-map.md)) | `STATIC` |
-| `0x29910`, `0x8ba7c` | Shutdown save call; config copy ([04](04-application-architecture.md), [shutdown](../../analysis/shutdown-analysis-repair/README.md)) | `STATIC` |
+| `0x29910`, `0x8ba7c` | Shutdown save call; config copy ([04](04-application-architecture.md), shutdown) | `STATIC` |
 | `0x324e6` | Posts `0x7103` to qOPE | `STATIC` |
 | `0x3386c` | `tCameraMain` shutdown handler; queues `0x2201` | `STATIC` |
 | `0x34038` | `tCameraMain` loop | `STATIC` |
@@ -420,10 +420,10 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x3d340` | Called before the mechanical shutdown when store `0x08010267` bit 5 is set ([04](04-application-architecture.md)) | `STATIC` |
 | `0x3eb58`, `0xf1428` | Shutdown image: wait on `0x1b9890`; image step ([04](04-application-architecture.md)) | `STATIC` |
 | `0x32cae` | Return site of the `0x2201` wait in shutdown ([04](04-application-architecture.md)) | `EMU` |
-| `0x228e8` | LCD mutex blocking take (10,001 ticks) ([04](04-application-architecture.md), [stall](../../analysis/stall/ROOT-CAUSE.md)) | `STATIC` |
-| `0x23578` | Capture-path try-take that leaks the LCD mutex ([04](04-application-architecture.md), [stall](../../analysis/stall/ROOT-CAUSE.md)) | `STATIC` |
-| `0x22905` | Saved LR of a `MainCtrl` blocked on the LCD mutex (tether stall) ([04](04-application-architecture.md), [stall](../../analysis/stall/ROOT-CAUSE.md)) | `HW` |
-| `0x5d978` | Semaphore wait; stores the caller's LR at `TCB+0xd0` ([04](04-application-architecture.md), [stall](../../analysis/stall/ROOT-CAUSE.md)) | `STATIC` |
+| `0x228e8` | LCD mutex blocking take (10,001 ticks) ([04](04-application-architecture.md), stall) | `STATIC` |
+| `0x23578` | Capture-path try-take that leaks the LCD mutex ([04](04-application-architecture.md), stall) | `STATIC` |
+| `0x22905` | Saved LR of a `MainCtrl` blocked on the LCD mutex (tether stall) ([04](04-application-architecture.md), stall) | `HW` |
+| `0x5d978` | Semaphore wait; stores the caller's LR at `TCB+0xd0` ([04](04-application-architecture.md), stall) | `STATIC` |
 | `0x5e774`, `0x5e7e4` | Creates resize semaphore `0x1bd9d0`; convert wait ([04](04-application-architecture.md)) | `STATIC`, `EMU` |
 | `0x16fcf0`, `0x16fcfc` | DMA accessor; validator ([04](04-application-architecture.md)) | `STATIC` |
 | `0x1615a0`, `0x170534` | `sdl_ven` asserts ([04](04-application-architecture.md)) | `STATIC` |
@@ -437,22 +437,22 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x51158` | MODE bits -> dial value | `STATIC` |
 | `0x511ec` | Dial transitional-position filter ([04](04-application-architecture.md)) | `STATIC` |
 | `0x51228` | Dial reader (virtual while injecting) | `STATIC` |
-| `0x5123c` | Virtual-dial writer (`dialset`, `0x2b9d39`) ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| `0x5123c` | Virtual-dial writer (`dialset`, `0x2b9d39`) (fn table) | `STATIC` |
 | `0x5129c` | PLAY long hold -> power-off | `STATIC` |
 | `0x513c0` | Key event emitter (nothing while two keys are down) | `STATIC` |
-| `0x51740` | Key injection sink (control codes 0, 1, 2, 42); sole caller `0x8a8be` in `0x8a8b8` ([fn table](../../analysis/sibling-arm-diff/feature-table.md), [tether](../../analysis/tether-feature/README.md)) | `STATIC` |
+| `0x51740` | Key injection sink (control codes 0, 1, 2, 42); sole caller `0x8a8be` in `0x8a8b8` (fn table, tether) | `STATIC` |
 | `0x517dc` | Key funnel (scanned, injected, CA-1 keys; message `0x7202`) | `STATIC` |
 | `0x51a64` | `REQ_GET_BOOT_TRIGGER` read of CPU1 register `0xf201` ([04](04-application-architecture.md)) | `STATIC` |
 | `0xf114` | CPU1 `REQ_SET_CFG_BOOT` register (table index `0x10`, no caller) ([01](01-hardware-and-memory-map.md)) | `STATIC` |
 | `0x520c8` | CPU1 power-off sequence | `STATIC` |
 | `0x52152` | POWER press -> `0x720d` | `STATIC` |
 | `0x5c95c` | Version screen builder | `STATIC` |
-| `0x5c2f4` | RIGHT + WIDE diagnostic-log display (log `0x1b2f8`) ([hidden modes](../../analysis/hidden-modes/README.md)) | `STATIC` |
-| `0x5b7e4`, `0x5b89c` | Detail screen load (first field `0x1c2e2e`) and store, B&W and TE ([tone modes](../../analysis/tone-mode-mapping/README.md)) | `STATIC` |
-| `0x7e626`, `0x79346` | Mode -> detail-screen dispatcher; B&W/TE detail route ([tone modes](../../analysis/tone-mode-mapping/README.md), [06](06-image-pipeline-and-color.md)) | `STATIC` |
-| `0x7e714..0x7e780` (`0x7e738`) | DIAL DIRECTION wrappers ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
-| `0x7fa48` | OSD size label; special-cases aspect flag 1 only ([frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
-| `0x80740` | OSD element name list (`APLCAP_OSD_OVER_*`) ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
+| `0x5c2f4` | RIGHT + WIDE diagnostic-log display (log `0x1b2f8`) (hidden modes) | `STATIC` |
+| `0x5b7e4`, `0x5b89c` | Detail screen load (first field `0x1c2e2e`) and store, B&W and TE (tone modes) | `STATIC` |
+| `0x7e626`, `0x79346` | Mode -> detail-screen dispatcher; B&W/TE detail route (tone modes, [06](06-image-pipeline-and-color.md)) | `STATIC` |
+| `0x7e714..0x7e780` (`0x7e738`) | DIAL DIRECTION wrappers (code map) | `STATIC` |
+| `0x7fa48` | OSD size label; special-cases aspect flag 1 only (frontier 2) | `STATIC` |
+| `0x80740` | OSD element name list (`APLCAP_OSD_OVER_*`) (code map) | `STATIC` |
 | `0x5d7a8`, `0x5d878`, `0x5d914`, `0x5d9a4` | Queue send, receive, depth; semaphore release | `STATIC` |
 | `0x5de6c` | Error logger | `EMU` |
 | `0x6bdea`, `0x6c4bc` | SETUP load / commit | `STATIC` |
@@ -462,7 +462,7 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x8a678` | OPE message builder and gate | `STATIC` |
 | `0x8aa5e` | `0x710d` handler (-> `0x520c8`) | `STATIC` |
 | `0xc5724` | Update-screen renderer | `STATIC` |
-| `0xe3698` | SETUP action rows dispatched on hard-coded row numbers ([menu redesign](../../analysis/menu-redesign/README.md)) | `STATIC` |
+| `0xe3698` | SETUP action rows dispatched on hard-coded row numbers (menu redesign) | `STATIC` |
 | `0xca524` | CPU1 link | `STATIC` |
 | `0xca548`, `0xca60c` | GPIO60 callback install; callback | `STATIC` |
 | `0xca6b8`, `0xca76a`, `0xca808` | CPU1 bit command; table command writer; register read | `STATIC` |
@@ -470,8 +470,8 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x157b2c`, `0x157bac`, `0x157c84` | memset, memcpy, divide | `STATIC` |
 | `0x15ec8c`, `0x15ecbc` | Event-group set / wait | `STATIC` |
 | `0x15f024`, `0x15f084` | `KernPool` alloc / free | `STATIC`, `HW` |
-| `0x1c5b4` | IRQ mask set (ARM); service table `+0x28` ([master firmware](../../analysis/master-firmware/README.md)) | `STATIC` |
-| `0x174a00..0x175174` | Thumb -> ARM veneer table (linker-generated) ([code map](../../analysis/feature-code-map/README.md)) | `STATIC` |
+| `0x1c5b4` | IRQ mask set (ARM); service table `+0x28` (master firmware) | `STATIC` |
+| `0x174a00..0x175174` | Thumb -> ARM veneer table (linker-generated) (code map) | `STATIC` |
 | `0x174984`, `0x17496c`, `0x174978` | Undefined / abort handlers | `STATIC` |
 
 ## Code caves and patch sites
@@ -489,7 +489,7 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x457c8`, `0x459ac` | 10-bit count packing into `0x1fb184[31:30]`, `0x1fb180[7:0]` (wraps above 1023) | `EMU` |
 | `0x6f42c`, `0x6f498` | M index clamp (42); aperture clamp | `STATIC` |
 | `0x6f6c4`, `0x6f6d0` | Aspect store / getter | `STATIC` |
-| `0x701c0`, `0x70280`, `0x70b8c`, `0x712a4` | Focus type getter; focus by type; chooser (calibration `0x080106e0`); preset reader ([frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
+| `0x701c0`, `0x70280`, `0x70b8c`, `0x712a4` | Focus type getter; focus by type; chooser (calibration `0x080106e0`); preset reader (frontier 2) | `STATIC` |
 | `0x72a82` | INFO DISP | `STATIC` |
 | `0x7b374` | CL-BKT shot count | `STATIC` |
 | `0x846aa` | Per-shot size estimate (shots remaining) | `STATIC` |
@@ -515,7 +515,7 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x17750f` | ND flag per aperture index | `STATIC` |
 | `0x17eb60`, `0x17ef34` | ISO table; Tv table | `STATIC` |
 | `0x17ec3c`, `0x17ec92` | Tv table (M); EXIF exposure table | `STATIC` |
-| `0x17fe86` | Long-exposure frame counts; `0x17fe96` (file `0x164096`) = 180 s (5395) ([frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
+| `0x17fe86` | Long-exposure frame counts; `0x17fe96` (file `0x164096`) = 180 s (5395) (frontier 2) | `STATIC` |
 | `0x18108c` | Key table (42 x `0x24` B) | `STATIC` |
 | `0x181676` | CPU1 `REQ_*` name table | `STATIC` |
 | `0x182774` | `REQ_SET_POWER_OFF` descriptor | `STATIC` |
@@ -544,7 +544,7 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x1fe084`, `0x1ff084` | Image tables | `STATIC` |
 | `0x1ff7a8` | Update-screen element tables (not decoded) | `STATIC` |
 | `0x21a8ec`, `0x22fee1` | Image data | `STATIC` |
-| `0xa4a70..0xa5530` | External-flash serial driver `ExtFlashDrvRxTx` (GR-only) ([master firmware](../../analysis/master-firmware/README.md)) | `STATIC` |
+| `0xa4a70..0xa5530` | External-flash serial driver `ExtFlashDrvRxTx` (GR-only) (master firmware) | `STATIC` |
 
 ## RAM state
 
@@ -562,7 +562,7 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x1a909d` | Cleared on successful startup | `STATIC` |
 | `0x1a90e4` | Script gate | `STATIC` |
 | `0x1a918c` | Operating-state index for battery thresholds | `STATIC` |
-| `0x1b9866` | Boot/script mode byte (from pin 8); in mode 1 `tFileTask` `0x55734` mounts `/IROM` only if SD init fails ([generation 2 driver](../../analysis/sdhc/driver/README.md)) | `HW` |
+| `0x1b9866` | Boot/script mode byte (from pin 8); in mode 1 `tFileTask` `0x55734` mounts `/IROM` only if SD init fails (generation 2 driver) | `HW` |
 | `0x1b98fa` | Slow-mode flag | `STATIC` |
 | `0x1bd1b8`, `0x1bd1c0` | `remtin` flag; stored app state | `STATIC` |
 | `0x1bd20c` | Card state (must not be 2 for writable mass storage) | `INFERRED` |
@@ -580,11 +580,11 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x1bef92` | Display-mode byte read by `0x6e91c` | `STATIC` |
 | `0x1f4db0`, `0x1f4db3` | LUT selector cache; must be cleared after a module upload | `STATIC`, `HW` |
 | `0x1f4dd8` | Thumbnail CCD2 wait semaphore (producer unknown) | `EMU` |
-| `0x1f4e7a`, `0x1f4e7b` | Focus type; RL2 state (2 = full press pending at focus start) ([frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
-| `0x1f5074`, `0x1f5078` | WB and light-source bytes read by the EXIF writer ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
+| `0x1f4e7a`, `0x1f4e7b` | Focus type; RL2 state (2 = full press pending at focus start) (frontier 2) | `STATIC` |
+| `0x1f5074`, `0x1f5078` | WB and light-source bytes read by the EXIF writer (writers) | `STATIC` |
 | `0x1f502f`, `0x1f501c`, `0x1f511c` | Monitor (live view) running; display slot; VD counter ([liveview.py](../../tools/koma/features/liveview.py), [peaking.py](../../tools/koma/features/peaking.py)) | `STATIC` |
-| `0x1fb200` | `/IROM` mounted flag ([/IROM fallback](../../analysis/sdhc/irom-fallback/README.md)) | `EMU` |
-| `0x1bf028`, `0x1bf02a` | Focus-state byte (stock writer `0x70994`); stored distance ([fullpress.py](../../tools/koma/features/fullpress.py), [frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
+| `0x1fb200` | `/IROM` mounted flag (/IROM fallback) | `EMU` |
+| `0x1bf028`, `0x1bf02a` | Focus-state byte (stock writer `0x70994`); stored distance ([fullpress.py](../../tools/koma/features/fullpress.py), frontier 2) | `STATIC` |
 | `0x2023f0`, `0x2023f4`, `0x2023f6` | CA-1 decoder last edge, state, busy | `STATIC` |
 | `0x235964` | Saved Monitor return address | `STATIC` |
 | `0x2358dc` | System tick counter | `HW 2026-11-06 main` |
@@ -607,26 +607,26 @@ CC2 color stage at `0x12018000`. Liveness from register writes in both develop p
 | `0x2b9e92` | Battery state | `STATIC` |
 | `0x2bf81c` | `KernPool` object | `STATIC` |
 | `0x2bfccc` | Decoder semaphore | `EMU` |
-| `0x2bd9d8`, `0x2bda18` | Rate-control quantiser RAM ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
+| `0x2bd9d8`, `0x2bda18` | Rate-control quantiser RAM (writers) | `STATIC` |
 | `0x2c0394` | Timer semaphore held by `0x35ac8` | `EMU` |
 | `0x2c2d28`, `0x2c2d30` | `CONFIG.TST` target; `adjcom` log flag | `STATIC` |
 | `0x2c9e28`..`0x2c9e38` | OPE queues | `STATIC` |
 | `0x2c9e40` | OPE gate flag | `STATIC` |
 | `0x2c9e48` | Key/battery polling enable | `STATIC` |
-| `0x2c9e3c` | Key-funnel condition word (checked at `0x517e6`) ([stall](../../analysis/stall/ROOT-CAUSE.md)) | `STATIC` |
-| `0x2cf640`, `0x2cf658` | Live-view ring pointer tables, Y and CbCr ([live-view frames](../../analysis/liveview/frames/README.md)) | `STATIC` |
+| `0x2c9e3c` | Key-funnel condition word (checked at `0x517e6`) (stall) | `STATIC` |
+| `0x2cf640`, `0x2cf658` | Live-view ring pointer tables, Y and CbCr (live-view frames) | `STATIC` |
 | `0x2d1bd0` | Shutdown event group | `STATIC` |
 | `0x2d24fc` | Stored focus target (1024 / distance) | `EMU` |
-| `0x2d2768` | AE result struct, filled at `0x41704` ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
-| `0x2de650`, `0x35d23c` | `qPTPTRAN` queue; `UsbShutter` HISR control block ([VBUS](../../analysis/vbus-shutter/README.md)) | `STATIC` |
-| `0x1a8d14`, `0x2c02ec` | LCD driver mutex handle; mutex object. Leaked by `0x23578` on the capture path when the panel is off: the cause of the second-session tether stall ([04](04-application-architecture.md), [stall](../../analysis/stall/ROOT-CAUSE.md)) | `HW` |
+| `0x2d2768` | AE result struct, filled at `0x41704` (writers) | `STATIC` |
+| `0x2de650`, `0x35d23c` | `qPTPTRAN` queue; `UsbShutter` HISR control block (VBUS) | `STATIC` |
+| `0x1a8d14`, `0x2c02ec` | LCD driver mutex handle; mutex object. Leaked by `0x23578` on the capture path when the panel is off: the cause of the second-session tether stall ([04](04-application-architecture.md), stall) | `HW` |
 | `0x2d2a34`, `0x2d2a40`, `0x2d2a50`, `0x2d2a90` | RAM Make, Model, ImageDescription, Copyright | `STATIC` |
 | `0x2f8498` + n x `0xa8c0` | OSD layers (1 icons, 2 menus, 3 dialogs) | `STATIC` |
 | `0x35fdec..0x366de8` | Stacks (SVC `0x3ffc`, IRQ `0x1000`, FIQ `0x2000`) | `STATIC` |
 | `0x36adec..0x3dadec` | `KernPool` | `STATIC` |
 | `0x3c7d64..0x3d1984` | Module resident blocks observed in KernPool (before the static resident) | `HW 2026-11-06 main` |
 | `0x3dadec..0x422800` | Low-RAM gap (`0x47a14` B) with no stock use; Koma links its resident segment here ([01](01-hardware-and-memory-map.md)) | `STATIC` |
-| `0x3dae00..0x3e4f78` | koma04w static resident segment (41,336 B; canary to `0x3e4f88`); `KOMALOG` reports `RES 003DAE00` ([koma04w](../../analysis/sdhc/bundle/README.md), [linker.py](../../tools/koma/linker.py), [01](01-hardware-and-memory-map.md)) | `HW` |
+| `0x3dae00..0x3e4f78` | koma04w static resident segment (41,336 B; canary to `0x3e4f88`); `KOMALOG` reports `RES 003DAE00` (koma04w, [linker.py](../../tools/koma/linker.py), [01](01-hardware-and-memory-map.md)) | `HW` |
 | `0x422800` | Application RAM ceiling | `STATIC` |
 
 ## Settings block (`0x1b000`)
@@ -639,7 +639,7 @@ Byte meanings and values in [05](05-settings-and-adjustment-store.md); the machi
 | `0x1b012`..`0x1b01c` | Shutter-life counts: HALF/NEAR END/END table, SHOT `0x1b016`, HALF `0x1b018`, NEAR END `0x1b01a`, REBOOT `0x1b01c` ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
 | `0x1b030` | IMG SET value (3 = B&W, 6 = B&W(TE)) ([05](05-settings-and-adjustment-store.md)) | `HW` |
 | `0x1b031`, `0x1b034`, `0x1b197`, `0x1b1a7` | First detail byte: custom 1, custom 2, B&W, TE ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
-| `0x1b038`, `0x1b0da` | Marker bytes of two pre-1.08 groups ([1.x diff](../../analysis/version-diff/1x/README.md)) | `STATIC` |
+| `0x1b038`, `0x1b0da` | Marker bytes of two pre-1.08 groups (1.x diff) | `STATIC` |
 | `0x1b047`, `0x1b048` | Per-scene flash for scene ids 5 and 8 ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
 | `0x1b050` | PHOTOMETRY ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
 | `0x1b053` | EXPOSURE COMP. (odd 1..25, default 13) ([05](05-settings-and-adjustment-store.md)) | `HW` |
@@ -654,7 +654,7 @@ Byte meanings and values in [05](05-settings-and-adjustment-store.md); the machi
 | `0x1b068` | Quality ([05](05-settings-and-adjustment-store.md)) | `EMU` |
 | `0x1b06f` | FLASH mode ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
 | `0x1b074`, `0x1b076` | Manual WB R, B (clamped `0x10..0x310` at `0x9af40`) ([06](06-image-pipeline-and-color.md)) | `STATIC` |
-| `0x1b080` | Copy of the copyright literal (not read by the writers) ([writers](../../analysis/emu-writers/README.md)) | `STATIC` |
+| `0x1b080` | Copy of the copyright literal (not read by the writers) (writers) | `STATIC` |
 | `0x1b09c` | Display mode (advanced by DISP) ([05](05-settings-and-adjustment-store.md)) | `EMU` |
 | `0x1b0a6` | WB DETAIL step (index into `0x080103a0`/`0x080103c4`) ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
 | `0x1b0c5` | M index ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
@@ -673,7 +673,7 @@ Byte meanings and values in [05](05-settings-and-adjustment-store.md); the machi
 | `0x1b1a6` | INFO DISP ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
 | `0x1b1a8`, `0x1b1a9`, `0x1b1aa` | TE sharpness; TE tone (1..6); TE density (1..5) ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
 | `0x1b1b3..0x1b2f7` | Unreferenced bytes ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
-| `0x1b2f8..0x1b327` | Lens-error log (3 x `0x10`; writer `0x38610`; tail memset start, `0x1b308` in 2.10, `0x1b300..0x1b32f` in 2.31) ([2.x diff](../../analysis/version-diff/2x/README.md), [caves](../../analysis/menu-redesign/caves/README.md)) | `STATIC` |
+| `0x1b2f8..0x1b327` | Lens-error log (3 x `0x10`; writer `0x38610`; tail memset start, `0x1b308` in 2.10, `0x1b300..0x1b32f` in 2.31) (2.x diff, caves) | `STATIC` |
 | `0x1b328..0x1b337` | Older firmware's longer log tail (two BCD time stamps on the main body) ([05](05-settings-and-adjustment-store.md)) | `HW` |
 | `0x1b338..0x1b7ff` | Free tail (no code reference; `0xff` on the main body) ([05](05-settings-and-adjustment-store.md)) | `HW` |
 | `0x1b800..0x1b8af` | Legacy Koma `RCP1` store; unused by current builds ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
@@ -718,10 +718,10 @@ Earlier analyses described the checksum as a u16 sum; it is the u32 above.
 | `0x08010096..0ab` | FINE/NORMAL JPEG targets | `STATIC` |
 | `0x08010312` | ISO setting 8 gain (200%) | `STATIC` |
 | `0x080103a0`, `0x080103c4` | Per-body WB gain tables indexed by WB DETAIL ([05](05-settings-and-adjustment-store.md)) | `STATIC` |
-| `0x080106e0` | Focus-type calibration read by `0x70b8c` ([frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
+| `0x080106e0` | Focus-type calibration read by `0x70b8c` (frontier 2) | `STATIC` |
 | `0x080103e8` | Defect list valid (`0xAA`) | `STATIC` |
 | `0x08010431` | Calibration byte (default `0x0e`; `0xff` hangs boot) | `EMU` |
-| `0x08010892`, `0x08010894` | SNAP distance (410 = 1024/2.5 m; also read by `0x36ff0`, `0x712a4`); infinity preset ([snapdist.py](../../tools/koma/features/snapdist.py), [frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
+| `0x08010892`, `0x08010894` | SNAP distance (410 = 1024/2.5 m; also read by `0x36ff0`, `0x712a4`); infinity preset ([snapdist.py](../../tools/koma/features/snapdist.py), frontier 2) | `STATIC` |
 | `0x08010a04..0x08010af7` | Filter parameter table | `STATIC` |
 | `0x08010b04..0x08010c54` | YH, ENH, knee, ColorNR, RGB filter, interpolation, LowPass groups | `STATIC` |
 | `0x08010c74`, `0x08010c75` | Pre-2.30 B&W contrast/sharpness | `STATIC` |
@@ -746,7 +746,7 @@ Earlier analyses described the checksum as a u16 sum; it is the u32 above.
 | `0x27c5c` | `UEE00` commit | `STATIC` |
 | `0x27cbc`, `0x27d54`, `0x27da0` | `UEE50`, `UEE51`, `UEE53` | `STATIC` |
 | `0x27d0c` | `UEE52`: writes the flash store to `/ATA1/ADJROM.DAT` (not a loader) | `STATIC` |
-| `0xdc7d0`, `0xd0be0` | Callers passing selector `0xe`: factory adjustment (guard flag `0x1ffe3e`; writes `0x08010162/163`), console command ([06](06-image-pipeline-and-color.md), [frontier 2](../../analysis/emu-frontier-2/README.md)) | `STATIC` |
+| `0xdc7d0`, `0xd0be0` | Callers passing selector `0xe`: factory adjustment (guard flag `0x1ffe3e`; writes `0x08010162/163`), console command ([06](06-image-pipeline-and-color.md), frontier 2) | `STATIC` |
 
 ## Image SDRAM
 
@@ -754,7 +754,7 @@ Earlier analyses described the checksum as a u16 sum; it is the u32 above.
 |---|---|---|
 | `0x08000000` | Image SDRAM base | `STATIC` |
 | `0x08422800`, `0x0842f280` | OSD pages | `STATIC` |
-| `0x8470000` | Live-view ring: 3 frames of 640 x 244, stride 672; Y slots `+0`, `+0x2aa80`, `+0x55500`, CbCr `+0x7ff80`, `+0xaaa00`, `+0xd5480` ([live-view frames](../../analysis/liveview/frames/README.md)) | `STATIC` |
+| `0x8470000` | Live-view ring: 3 frames of 640 x 244, stride 672; Y slots `+0`, `+0x2aa80`, `+0x55500`, CbCr `+0x7ff80`, `+0xaaa00`, `+0xd5480` (live-view frames) | `STATIC` |
 | `0x8570000`, `0xb45f500` | Playback resize Y / UV | `STATIC` |
 | `0x8605f00`, `0x8f40e00` | Master Y / UV (stride `0xd00`) | `STATIC` |
 | `0x987bd00`, `0x987bd20` | RAW RGB (stride `0x19f0`); upsampled shading map | `STATIC` |
@@ -826,7 +826,7 @@ Earlier analyses described the checksum as a u16 sum; it is the u32 above.
 | MakerNote `0x1002` | Offset of `0x1001` data | `STATIC` |
 | MakerNote `0x1003` | LONG from `shot+0x15`; 1 on 1.08, 0 on 2.40 | `HW` |
 | MakerNote `0x2001` | Camera Info (22 entries; tag 2 low 16 = JPEG quant scale) | `STATIC` |
-| Camera Info `0xa`, `0xb`, `0x10` | Share one offset; `0x10` never written (zero-length memset at `0x112746`) ([fn table](../../analysis/sibling-arm-diff/feature-table.md)) | `STATIC` |
+| Camera Info `0xa`, `0xb`, `0x10` | Share one offset; `0x10` never written (zero-length memset at `0x112746`) (fn table) | `STATIC` |
 
 ## Constants
 
@@ -864,20 +864,20 @@ Earlier analyses described the checksum as a u16 sum; it is the u32 above.
 
 ## Koma firmware and package
 
-Generation 1 (the generation 1 image, tag `Rev024M`) adds the loader and hook to 2.40. Generation 2 Koma firmware, build 2b (tag `240K2`) adds SDHC/SDXC initialisation and the `/IROM/GRMOD.BIN` fallback ([generation 2 driver](../../analysis/sdhc/driver/README.md)). The package `GRMOD.BIN` patches RAM only.
+Generation 1 (the generation 1 image, tag `Rev024M`) adds the loader and hook to 2.40. Generation 2 Koma firmware, build 2b (tag `240K2`) adds SDHC/SDXC initialisation and the `/IROM/GRMOD.BIN` fallback (generation 2 driver). The package `GRMOD.BIN` patches RAM only.
 
 | Address | Meaning | Tag |
 |---|---|---|
 | `0x281ee` | Loader hook: `bl 0x282cc` -> `bl 0x57f78`; the loader calls `0x282cc` first ([loader.py](../../tools/koma/loader.py)) | `HW` |
 | `0x57f78` | Loader entry; see [Code caves](#code-caves-and-patch-sites) | `HW` |
 | `0x112578` | `Rev%4.4x` format slot rewritten to `Rev024M` (generation 1) or `240K2` (generation 2) | `HW` |
-| `0x57fa4` | Loader call of `open_both` ([generation 2 driver](../../analysis/sdhc/driver/README.md)) | `STATIC` |
-| `0x580cc..0x58104` | Generation 2 `open_both` tail (56 B): open card `GRMOD.BIN`; if that fails, mount drive 0 (`0x49384(0)`) and open `/IROM/GRMOD.BIN` ([generation 2 driver](../../analysis/sdhc/driver/README.md)) | `HW` |
-| `0x49384` | Mount drive; `0x49384(0)` from the loader mounts `/IROM` ([generation 2 driver](../../analysis/sdhc/driver/README.md)) | `HW` |
-| `0x57f90` | Generation 2 loader wait: sleep(10) -> sleep(40) per poll, about 2.8 s -> 10 s ([generation 2 driver](../../analysis/sdhc/driver/README.md)) | `STATIC` |
-| `0x57288`, `0x573f2` | Generation 2 SD init redirects (`t_stock`, `t_common`): re-initialise SDHC cards with CMD8 and ACMD41 HCS=1 ([generation 2 driver](../../analysis/sdhc/driver/README.md)) | `HW` |
-| `0x57320` | ACMD41 retry limit 17 -> 25 ([generation 2 driver](../../analysis/sdhc/driver/README.md)) | `STATIC` |
-| `0x57274..0x57ac0` | Generation 2 code in the Dcfs island: SD init shims (`0x578b8..0x579c4`) and loader helpers (`0x57a08..0x57ac0`); runs on hardware ([01](01-hardware-and-memory-map.md), [generation 2 driver](../../analysis/sdhc/driver/README.md)) | `HW` |
+| `0x57fa4` | Loader call of `open_both` (generation 2 driver) | `STATIC` |
+| `0x580cc..0x58104` | Generation 2 `open_both` tail (56 B): open card `GRMOD.BIN`; if that fails, mount drive 0 (`0x49384(0)`) and open `/IROM/GRMOD.BIN` (generation 2 driver) | `HW` |
+| `0x49384` | Mount drive; `0x49384(0)` from the loader mounts `/IROM` (generation 2 driver) | `HW` |
+| `0x57f90` | Generation 2 loader wait: sleep(10) -> sleep(40) per poll, about 2.8 s -> 10 s (generation 2 driver) | `STATIC` |
+| `0x57288`, `0x573f2` | Generation 2 SD init redirects (`t_stock`, `t_common`): re-initialise SDHC cards with CMD8 and ACMD41 HCS=1 (generation 2 driver) | `HW` |
+| `0x57320` | ACMD41 retry limit 17 -> 25 (generation 2 driver) | `STATIC` |
+| `0x57274..0x57ac0` | Generation 2 code in the Dcfs island: SD init shims (`0x578b8..0x579c4`) and loader helpers (`0x57a08..0x57ac0`); runs on hardware ([01](01-hardware-and-memory-map.md), generation 2 driver) | `HW` |
 | `0x4fe44` | `tether`: exclusive `bl` redirect over `ldr r0, =0x23a864; ldr r1, [r0, #0x24]`; skips the state-9 force while `remtin` and key injection are on ([tether.py](../../tools/koma/features/tether.py)) | `HW` |
 | `0xcd090` | `tether`: redirect at the `-CCTL remtout` call ([tether.py](../../tools/koma/features/tether.py)) | `HW` |
 | `0xcd03a`, `0xcd05e` | `-CCTL keyset` / `diaset` call sites (`0x65cfc`, `0x65d70`) ([tether.py](../../tools/koma/features/tether.py)) | `STATIC` |
@@ -892,9 +892,9 @@ Earlier designs used a 32-byte tether cave at `0x56f80`; the shipped `tether` fe
 | 2.40 | 1.08 | 2.10 | 2.31 |
 |---|---|---|---|
 | Tone tables `0x193b30` | `0x18e3cc` | `0x18ff10` | `0x191514` |
-| IMG SET table `0x1bd452` ([code map](../../analysis/feature-code-map/README.md), [2.x diff](../../analysis/version-diff/2x/README.md)) | | | `0x1bacda` |
-| AVI writer `0x8909c` ([code map](../../analysis/feature-code-map/README.md), [2.x diff](../../analysis/version-diff/2x/README.md)) | | | `0x87e38` |
-| Settings loader `0x3d4a4` ([update replay](../../analysis/emu-update-replay/README.md)) | `0x3d37c` | | `0x3d3f0` |
+| IMG SET table `0x1bd452` (code map, 2.x diff) | | | `0x1bacda` |
+| AVI writer `0x8909c` (code map, 2.x diff) | | | `0x87e38` |
+| Settings loader `0x3d4a4` (update replay) | `0x3d37c` | | `0x3d3f0` |
 | USB table `0x1fb400` | `0x1f54e8` | | |
 | MG1 table `0x177aa4` | `0x1727dc` | | |
 | Contrast getter `0x92cc8` | | `0x69980` | `0x69c68` |
@@ -902,21 +902,21 @@ Earlier designs used a 32-byte tether cave at `0x56f80`; the shipped `tether` fe
 | Mono writer `0x8ff0e` | | `0x8e716` | `0x8ec86` |
 | CL-BKT loop `0xa0840` | | `0x9edb4` | `0x9f3ec` |
 | CA-1 init `0x1319e8` | `0x12d560` | `0x12f0b8` | `0x12fe88` |
-| CA-1 pulse classifier `0x131a78` ([VBUS](../../analysis/vbus-shutter/README.md)) | `0x12d5f0` | | |
-| CA-1 state machine `0x131b3a` ([VBUS](../../analysis/vbus-shutter/README.md)) | `0x12d6b2` | | |
-| Update gate `0x1eb22` ([update replay](../../analysis/emu-update-replay/README.md)) | `0x1eb24` | | |
-| Update path, `QUICKVER.UP` open, skip path `0x1eb36`, `0x1eb74`, `0x1ec74` ([update replay](../../analysis/emu-update-replay/README.md)) | `0x1eb38`, `0x1eb58`, `0x1ec5a` | | |
-| Update function, scan, type-5 driver `0x5d18c`, `0x278d4`, `0xd6a62` ([update replay](../../analysis/emu-update-replay/README.md)) | `0x5c6f0`, `0x278b4`, `0xd3c36` | | |
-| CPU1 key table `0x18108c` ([update replay](../../analysis/emu-update-replay/README.md)) | `0x17bd84` | | |
-| Boot-sync flag `0x1bd3a8` ([1.x diff](../../analysis/version-diff/1x/README.md)) | absent (1.09: `0x1b7cdc`) | | |
+| CA-1 pulse classifier `0x131a78` (VBUS) | `0x12d5f0` | | |
+| CA-1 state machine `0x131b3a` (VBUS) | `0x12d6b2` | | |
+| Update gate `0x1eb22` (update replay) | `0x1eb24` | | |
+| Update path, `QUICKVER.UP` open, skip path `0x1eb36`, `0x1eb74`, `0x1ec74` (update replay) | `0x1eb38`, `0x1eb58`, `0x1ec5a` | | |
+| Update function, scan, type-5 driver `0x5d18c`, `0x278d4`, `0xd6a62` (update replay) | `0x5c6f0`, `0x278b4`, `0xd3c36` | | |
+| CPU1 key table `0x18108c` (update replay) | `0x17bd84` | | |
+| Boot-sync flag `0x1bd3a8` (1.x diff) | absent (1.09: `0x1b7cdc`) | | |
 | State-9 force `0x4fe44` | `0x4fb58` | | `0x4fcec` |
 | Dcfs island `0x56f80` | `0x569ec` | | `0x56e20` |
 | MakerNote builder `0x112120` | `0x10e174` | | `0x110a24` |
-| Mass-storage latch `0x1bd240` ([stock options](../../analysis/stock-options/README.md)) | `0x1b796c` (1.09 `0x1b7b74`, 2.01 `0x1b868c`, 2.02 `0x1b86d4`) | `0x1b949c` | `0x1baac8` |
-| `KernPool` object `0x2bf81c` ([master firmware](../../analysis/master-firmware/README.md)) | `0x2b6250` (2.01 `0x2b9170`) | | `0x2bbdfc` |
-| DIAL DIRECTION wrappers `0x7e714..0x7e780` ([1.x diff](../../analysis/version-diff/1x/README.md)) | (2.01 `0x7cbdc..0x7cc48`) | | |
+| Mass-storage latch `0x1bd240` (stock options) | `0x1b796c` (1.09 `0x1b7b74`, 2.01 `0x1b868c`, 2.02 `0x1b86d4`) | `0x1b949c` | `0x1baac8` |
+| `KernPool` object `0x2bf81c` (master firmware) | `0x2b6250` (2.01 `0x2b9170`) | | `0x2bbdfc` |
+| DIAL DIRECTION wrappers `0x7e714..0x7e780` (1.x diff) | (2.01 `0x7cbdc..0x7cc48`) | | |
 
-Sources: [1.x diff](../../analysis/version-diff/1x/README.md), [2.x diff](../../analysis/version-diff/2x/README.md), [update replay](../../analysis/emu-update-replay/README.md), [VBUS](../../analysis/vbus-shutter/README.md), [stock options](../../analysis/stock-options/README.md), [master firmware](../../analysis/master-firmware/README.md), [12](12-version-history.md).
+Sources: 1.x diff, 2.x diff, update replay, VBUS, stock options, master firmware, [12](12-version-history.md).
 
 
 ## Open

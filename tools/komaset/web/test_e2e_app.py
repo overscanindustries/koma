@@ -183,7 +183,7 @@ class AppE2E(unittest.TestCase):
     def is_asset(url: str) -> bool:
         from urllib.parse import urlsplit
         path = urlsplit(url).path
-        return path in ("/", "/index.html", "/legacy", "/favicon.svg", "/sw.js", "/manifest.webmanifest") \
+        return path in ("/", "/index.html", "/favicon.svg", "/sw.js", "/manifest.webmanifest") \
             or path.startswith("/assets/")
 
     def wait(self, pg, js, timeout_s, what=""):
@@ -780,26 +780,6 @@ class AppE2E(unittest.TestCase):
         pg.click("[data-testid=home-link] >> visible=true")
         self.wait(pg, "() => !!document.querySelector('[data-testid=overview]')", 10, "back on Overview")
         self.assertEqual(pg.locator("nav[aria-label=Main] a[data-nav][aria-current=page]").count(), 0)  # not a nav item
-
-    def test_legacy_link_and_old_worker_never_caches_the_app(self):
-        br = self.bridge()
-        pg = self.page(br, "#/settings/advanced")    # the app links no other version
-        self.wait(pg, "() => !!document.querySelector('[data-testid=keyboard]')", 15, "Advanced")
-        self.assertEqual(pg.locator("[data-testid=update-legacy]").count(), 0)
-        pg.goto(br.url + "legacy")                          # a checkout still serves it; an installed Koma does not
-        self.wait(pg, "() => document.title.startsWith('Koma Setup')", 15, "the old page")
-        self.assertTrue(pg.evaluate("() => navigator.serviceWorker.ready.then(() => true)"))
-        self.wait(pg, "async () => (await caches.keys()).includes('koma-setup-v2') && "
-                      "(await (await caches.open('koma-setup-v2')).keys()).length >= 2", 15, "the old page's offline cache")
-        cached = pg.evaluate("async () => (await (await caches.open('koma-setup-v2')).keys()).map(r => new URL(r.url).pathname)")
-        self.assertIn("/legacy", cached)
-        self.assertNotIn("/", cached)                       # / is the app: never served from the old page's cache
-        self.offline = True
-        pg.context.set_offline(True)
-        pg.goto(br.url + "legacy")                          # the old page still opens offline
-        self.assertTrue(pg.title().startswith("Koma Setup"))
-        pg.context.set_offline(False)
-        self.offline = False
 
 
 if __name__ == "__main__":

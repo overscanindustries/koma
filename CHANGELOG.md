@@ -8,7 +8,7 @@ Updating from 1.0 does not need a firmware flash.
 
 ### Added
 
-- Faster RAW saving: RAW + JPEG takes about 2-4 s per shot instead of 7-14 s, measured on one camera. The RAW (DNG) file is unchanged, byte for byte. By @workfriend.
+- Faster RAW saving: RAW + JPEG takes about 2–4 s per shot instead of 7–14 s. The RAW (DNG) file is unchanged, byte for byte. By @workfriend.
 - Install, update and remove Koma from the browser, with no app to install.
 - Install Koma in the camera with a backup of the previous copy, a check of the result, and an installer that runs only once.
 - MY SETTINGS recalls looks.

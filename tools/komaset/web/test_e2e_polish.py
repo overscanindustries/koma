@@ -254,7 +254,7 @@ class PolishE2E(unittest.TestCase):
         empty = self.bridge(photos=False)
         pg = self.page(empty)
         self.wait(pg, "() => !!document.querySelector('[data-testid=overview-empty]')", 30, "the empty state")
-        self.assertIn("The card holds no photos.", pg.inner_text("[data-testid=overview-empty]"))
+        self.assertIn("No photos on this card.", pg.inner_text("[data-testid=overview-empty]"))
         self.assertEqual(pg.locator("[data-testid=overview] figure").count(), 0)              # no frame, no figure at rest
         stock = self.bridge(koma=False)
         pg2 = self.page(stock)

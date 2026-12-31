@@ -2,7 +2,7 @@
 
 **Summary.** A still goes from the CCD through white balance, an edge-enhancement block, one shared 4096-entry tone table, a color stage and a mono/tint register to a 4:2:2 master YUV image and a size-targeted JPEG. Five stock tone tables (one per contrast level) are shared by every mode, so stock B&W has no curve of its own. On hardware, the per-shot hook at `0x96436` reaches the JPEG: chroma gain, the 3×3 color matrix and a chroma-coring field are live, Koma's per-shot tone-curve uploads produce distinct curves, and a software pass on the finished UV plane gives selective color. The never-called IQ hue matrix, chroma clip and chroma offset do nothing even when written. No edit of a stock tone table has been shown to reach a JPEG.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md). Emulator register writes are not pixels. Addresses are firmware 2.40 runtime addresses (payload offset + `0x1c000`). `cp` is the camera parameter block at `0x23b068`. Related chapters: [04 application architecture](04-application-architecture.md), [05 settings and adjustment store](05-settings-and-adjustment-store.md), [07 USB protocol](07-usb-protocol.md), [08 card scripts](08-card-scripts-and-service-terminal.md), [10 emulator](10-emulator-and-tooling.md), [11 modification playbook](11-modification-playbook.md), [12 version history](12-version-history.md).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md). Emulator register writes are not pixels. Addresses are firmware 2.40 runtime addresses (payload offset + `0x1c000`). `cp` is the camera parameter block at `0x23b068`. Related chapters: [04 application architecture](04-application-architecture.md), [05 settings and adjustment store](05-settings-and-adjustment-store.md), [07 USB protocol](07-usb-protocol.md), [08 card scripts](08-card-scripts-and-service-terminal.md), [10 emulator](10-emulator-and-tooling.md), [11 modification playbook](11-modification-playbook.md), [12 version history](12-version-history.md).
 
 ## Key addresses
 
@@ -537,27 +537,27 @@ Contrast is recorded nowhere found; whether it hides in constant bytes (`0x1001`
 
 ## Evidence
 
-- [../../analysis/tone-curves/](../../analysis/tone-curves/) (table CSVs, `layout-report.json`)
-- [../../analysis/sibling-tone-tables/README.md](../../analysis/sibling-tone-tables/README.md)
-- [../../analysis/tone-mode-mapping/README.md](../../analysis/tone-mode-mapping/README.md)
-- [../../analysis/tone-selector-rea/README.md](../../analysis/tone-selector-rea/README.md)
-- [../../analysis/tone-detail-ui/README.md](../../analysis/tone-detail-ui/README.md)
-- [../../analysis/isp-capabilities/README.md](../../analysis/isp-capabilities/README.md)
-- [../../analysis/bw-pipeline/filt.json](../../analysis/bw-pipeline/filt.json) (enhancer register values by ISO and sharpness, `EMU`)
-- [../../archive/research/bw-pipeline.md](../../archive/research/bw-pipeline.md) (stage table, enhancer table, WB, TE table, color bracket)
-- [../../archive/research/card-evidence.md](../../archive/research/card-evidence.md) (rate control, MakerNote layout, Camera Info fields)
-- [../../analysis/colour-research/probe1/README.md](../../analysis/colour-research/probe1/README.md), [probe2](../../analysis/colour-research/probe2/README.md), [probe3](../../analysis/colour-research/probe3/README.md) (chroma gain, matrix, coring, dead IQ stage; `HW 2026-11-06 main`)
-- [../../analysis/colour-research/selcolour1/README.md](../../analysis/colour-research/selcolour1/README.md) (selective color on hardware)
-- [../../analysis/colour-research/test02/README.md](../../analysis/colour-research/test02/README.md) (recipe frames from an earlier build)
-- [../../analysis/colour-research/liveview/README.md](../../analysis/colour-research/liveview/README.md) (monitor set-up and why recipes do not show)
+- ../../analysis/tone-curves/ (table CSVs, `layout-report.json`)
+- ../../analysis/sibling-tone-tables/README.md
+- ../../analysis/tone-mode-mapping/README.md
+- ../../analysis/tone-selector-rea/README.md
+- ../../analysis/tone-detail-ui/README.md
+- ../../analysis/isp-capabilities/README.md
+- ../../analysis/bw-pipeline/filt.json (enhancer register values by ISO and sharpness, `EMU`)
+- ../../archive/research/bw-pipeline.md (stage table, enhancer table, WB, TE table, color bracket)
+- [index](README.md) (rate control, MakerNote layout, Camera Info fields)
+- ../../analysis/colour-research/probe1/README.md, probe2, probe3 (chroma gain, matrix, coring, dead IQ stage; `HW 2026-11-06 main`)
+- ../../analysis/colour-research/selcolour1/README.md (selective color on hardware)
+- ../../analysis/colour-research/test02/README.md (recipe frames from an earlier build)
+- ../../analysis/colour-research/liveview/README.md (monitor set-up and why recipes do not show)
 - [../img/looks-real.jpg](../img/looks-real.jpg), [../img/select-real.jpg](../img/select-real.jpg)
-- [../../analysis/colour-recipes/README.md](../../analysis/colour-recipes/README.md), [../../analysis/grd4-firmware/README.md](../../analysis/grd4-firmware/README.md), [../../analysis/koma-0.1/review-0.2.1.md](../../analysis/koma-0.1/review-0.2.1.md)
-- [../../analysis/koma-0.1/bwrecipes.md](../../analysis/koma-0.1/bwrecipes.md), [../../analysis/koma-0.1/selcolour.md](../../analysis/koma-0.1/selcolour.md), [../../analysis/koma-0.1/colourprobe.md](../../analysis/koma-0.1/colourprobe.md)
-- [../../analysis/koma-0.3-preview/](../../analysis/koma-0.3-preview/) (`preview` emulator runs)
-- [../../analysis/pixel-access/README.md](../../analysis/pixel-access/README.md)
-- [../../analysis/liveview/frames/README.md](../../analysis/liveview/frames/README.md) (live-view ring layout)
-- [../../analysis/jpeg-quality/README.md](../../analysis/jpeg-quality/README.md)
-- [../../analysis/spare-usb/README.md](../../analysis/spare-usb/README.md) (JPEG structure 1.08 against 2.40; 1.08 has no B&W contrast)
-- [../../analysis/card-metadata/](../../analysis/card-metadata/)
-- [../../analysis/jpeg-completion/README.md](../../analysis/jpeg-completion/README.md)
+- ../../analysis/colour-recipes/README.md, ../../analysis/grd4-firmware/README.md, ../../analysis/koma-0.1/review-0.2.1.md
+- ../../analysis/koma-0.1/bwrecipes.md, ../../analysis/koma-0.1/selcolour.md, ../../analysis/koma-0.1/colourprobe.md
+- ../../analysis/koma-0.3-preview/ (`preview` emulator runs)
+- ../../analysis/pixel-access/README.md
+- ../../analysis/liveview/frames/README.md (live-view ring layout)
+- ../../analysis/jpeg-quality/README.md
+- ../../analysis/spare-usb/README.md (JPEG structure 1.08 against 2.40; 1.08 has no B&W contrast)
+- ../../analysis/card-metadata/
+- ../../analysis/jpeg-completion/README.md
 - [../../tools/koma/features/bwrecipes.py](../../tools/koma/features/bwrecipes.py), [selcolour.py](../../tools/koma/features/selcolour.py), [fx.py](../../tools/koma/features/fx.py), [preview.py](../../tools/koma/features/preview.py), [colourprobe.py](../../tools/koma/features/colourprobe.py)

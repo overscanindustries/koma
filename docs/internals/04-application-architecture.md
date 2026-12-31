@@ -2,7 +2,7 @@
 
 The application is a 2,201,960-byte big-endian ARM/Thumb image entered at `0x1c054`, running Nucleus PLUS with 16 tasks at boot (plus `tScript` when a card script runs), a few message queues and one event group. `MainCtrl` runs startup, the SD-update gate and the script gate, then reaches `0x281ee`, the hook point the Koma loader (generation 1 and generation 2 Koma firmware) uses; `tOpeMain` owns keys and dial and `tCameraMain` owns shooting state. Card and `/IROM` modules run at that hook on hardware and patch `.text` and the develop path; task, queue, capture and shutdown internals below are from static reading and the emulator.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md). `EMU` here means CPU1 replies were fabricated and `/ATA1` stubbed. Runtime addresses; `qrflect3` file offset = runtime - `0x1be00`. Related: [01 memory map](01-hardware-and-memory-map.md), [02 boot chain](02-boot-chain-and-monitor.md), [03 updater](03-firmware-image-and-update-format.md#updater-flow), [05 settings](05-settings-and-adjustment-store.md), [07 USB](07-usb-protocol.md), [08 card scripts](08-card-scripts-and-service-terminal.md), [10 emulator](10-emulator-and-tooling.md), [address index](address-index.md), [how it works](../how-it-works.md).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md). `EMU` here means CPU1 replies were fabricated and `/ATA1` stubbed. Runtime addresses; `qrflect3` file offset = runtime - `0x1be00`. Related: [01 memory map](01-hardware-and-memory-map.md), [02 boot chain](02-boot-chain-and-monitor.md), [03 updater](03-firmware-image-and-update-format.md#updater-flow), [05 settings](05-settings-and-adjustment-store.md), [07 USB](07-usb-protocol.md), [08 card scripts](08-card-scripts-and-service-terminal.md), [10 emulator](10-emulator-and-tooling.md), [address index](address-index.md), [how it works](../how-it-works.md).
 
 ## Key addresses
 
@@ -394,7 +394,7 @@ The shutdown image (`0x8e3d0(5)`) waits on `0x1b9890` (`0x3eb58`), calls `0xf142
 
 ## Second-session tether stall
 
-A tether session started 5-12 s after the previous `remtout` armed only after about 10 s. Cause: the capture path's try-take `0x23578` leaks the LCD mutex `[0x1a8d14]` when the panel is off (mode 0/1 or >= 5); later blocking takes (`0x228e8`, 10,001 ticks) on `MainCtrl` then time out one by one. `STATIC`. Measured with the fix off: `MainCtrl` blocked at saved LR `0x22905`, mutex `0x2c02ec` held at 0 for 5.83 s, session armed in 10.41 s; with Koma's `stallfix` on: 0.66 s, no `0x22905` waits. `HW 2026-11-08`. USB detail in [07](07-usb-protocol.md); analysis in [`analysis/stall/ROOT-CAUSE.md`](../../analysis/stall/ROOT-CAUSE.md).
+A tether session started 5-12 s after the previous `remtout` armed only after about 10 s. Cause: the capture path's try-take `0x23578` leaks the LCD mutex `[0x1a8d14]` when the panel is off (mode 0/1 or >= 5); later blocking takes (`0x228e8`, 10,001 ticks) on `MainCtrl` then time out one by one. `STATIC`. Measured with the fix off: `MainCtrl` blocked at saved LR `0x22905`, mutex `0x2c02ec` held at 0 for 5.83 s, session armed in 10.41 s; with Koma's `stallfix` on: 0.66 s, no `0x22905` waits. `HW 2026-11-08`. USB detail in [07](07-usb-protocol.md); analysis in `analysis/stall/ROOT-CAUSE.md`.
 
 ## Non-return annotations
 
@@ -425,18 +425,18 @@ The decompile export most analyses cite comes from the unrepaired database: pseu
 
 ## Evidence
 
-- [`../../analysis/patch-results/matrix-stock-a.json`](../../analysis/patch-results/matrix-stock-a.json) (task table, creation times)
-- [`../../analysis/captured-monitor-emulation/verification-summary.json`](../../analysis/captured-monitor-emulation/verification-summary.json), [`../../analysis/captured-monitor-emulation/cold-through-main-task.json`](../../analysis/captured-monitor-emulation/cold-through-main-task.json) (cold boot to `MainCtrl`)
-- [`../../analysis/export/disasm.txt`](../../analysis/export/disasm.txt) (`0x1effa` and other byte-level checks)
-- [`../../analysis/store-recipes/README.md`](../../analysis/store-recipes/README.md), [`../../analysis/adj-loader/README.md`](../../analysis/adj-loader/README.md) (NADJ probe `0x1effa`)
-- [`../../analysis/usb-first-contact/README.md`](../../analysis/usb-first-contact/README.md) (`-CCTL` on stock, no file)
-- [`../../analysis/ui-runs/string-table.json`](../../analysis/ui-runs/string-table.json) (menu strings)
-- [`../../analysis/menu-5tab/README.md`](../../analysis/menu-5tab/README.md) (menu module on hardware)
-- [`../../analysis/jpeg-completion/README.md`](../../analysis/jpeg-completion/README.md), [`../../analysis/resize-completion/README.md`](../../analysis/resize-completion/README.md) (completion paths, shutdown continuation)
-- [`../../analysis/shutdown-analysis-repair/README.md`](../../analysis/shutdown-analysis-repair/README.md), [`../../analysis/shutdown-analysis-repair/corrected-shutdown.c`](../../analysis/shutdown-analysis-repair/corrected-shutdown.c) (shutdown body)
-- [`../../analysis/shutdown-ack-dependency/verification-summary.json`](../../analysis/shutdown-ack-dependency/verification-summary.json) (acknowledgement, timer channel 2)
-- [`../../analysis/noreturn-metadata-audit/README.md`](../../analysis/noreturn-metadata-audit/README.md), [`../../analysis/getter-call-repair/README.md`](../../analysis/getter-call-repair/README.md) (non-return audit)
-- [`../../analysis/koma-0.1/hw/KOMALOG-v04-boot.TXT`](../../analysis/koma-0.1/hw/KOMALOG-v04-boot.TXT), [`../../analysis/koma-0.1/hw/KOMALOG-crash1.TXT`](../../analysis/koma-0.1/hw/KOMALOG-crash1.TXT) (Koma telemetry; CP15 hang)
-- [`../../analysis/stall/ROOT-CAUSE.md`](../../analysis/stall/ROOT-CAUSE.md), [`../../analysis/hw-tests/RUNBOOK-2026-11-08.md`](../../analysis/hw-tests/RUNBOOK-2026-11-08.md) (tether stall, task table `0x1a8acc`, hardware A/B)
-- [`../../analysis/sdhc/driver/README.md`](../../analysis/sdhc/driver/README.md) (generation 2 loader `/IROM` mount)
-- [`../../archive/research/script-features.md`](../../archive/research/script-features.md), [`../../archive/research/capture-device.md`](../../archive/research/capture-device.md), [`../../archive/research/ui-emulation.md`](../../archive/research/ui-emulation.md), [`../../archive/research/emulator-limits.md`](../../archive/research/emulator-limits.md) (keys, scripts, capture model, UI model, decoder blocker)
+- `../../analysis/patch-results/matrix-stock-a.json` (task table, creation times)
+- `../../analysis/captured-monitor-emulation/verification-summary.json`, `../../analysis/captured-monitor-emulation/cold-through-main-task.json` (cold boot to `MainCtrl`)
+- `../../analysis/export/disasm.txt` (`0x1effa` and other byte-level checks)
+- `../../analysis/store-recipes/README.md`, `../../analysis/adj-loader/README.md` (NADJ probe `0x1effa`)
+- `../../analysis/usb-first-contact/README.md` (`-CCTL` on stock, no file)
+- `../../analysis/ui-runs/string-table.json` (menu strings)
+- `../../analysis/menu-5tab/README.md` (menu module on hardware)
+- `../../analysis/jpeg-completion/README.md`, `../../analysis/resize-completion/README.md` (completion paths, shutdown continuation)
+- `../../analysis/shutdown-analysis-repair/README.md`, `../../analysis/shutdown-analysis-repair/corrected-shutdown.c` (shutdown body)
+- `../../analysis/shutdown-ack-dependency/verification-summary.json` (acknowledgement, timer channel 2)
+- `../../analysis/noreturn-metadata-audit/README.md`, `../../analysis/getter-call-repair/README.md` (non-return audit)
+- `../../analysis/koma-0.1/hw/KOMALOG-v04-boot.TXT`, `../../analysis/koma-0.1/hw/KOMALOG-crash1.TXT` (Koma telemetry; CP15 hang)
+- `../../analysis/stall/ROOT-CAUSE.md`, `../../analysis/hw-tests/RUNBOOK-2026-11-08.md` (tether stall, task table `0x1a8acc`, hardware A/B)
+- `../../analysis/sdhc/driver/README.md` (generation 2 loader `/IROM` mount)
+- `../../archive/research/script-features.md`, `../../archive/research/capture-device.md`, `../../archive/research/ui-emulation.md`, `../../archive/research/emulator-limits.md` (keys, scripts, capture model, UI model, decoder blocker)

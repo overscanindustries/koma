@@ -2,7 +2,7 @@
 
 **Summary.** The build tooling is `tools/koma`: a host-side linker that turns a set of features into one `GRMOD.BIN`, plus three checks of increasing cost (`inspect`, `selfcheck`, `smoke`). `selfcheck` runs the module's installer on the real 2.40 payload under Unicorn; `smoke` boots the whole camera model with the module on a virtual card and takes one shot. Both are `EMU`: they show what the original firmware code does against peripheral models written for this project, and the hardware has already shown several places where those models were wrong (section 7). The remaining `tools/` packages are research tools (section 8): an emulator, a USB client, a card-script linter, photo-look and tone tools, a patch builder and evidence verifiers. Current as of 2026-11-08.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md).
 
 Related: [04 Application architecture](04-application-architecture.md), [07 USB protocol](07-usb-protocol.md), [09 Recovery and failure modes](09-recovery-and-failure-modes.md), [11 Modification playbook](11-modification-playbook.md), and the user-facing [build guide](../building.md) and [install guide](../install.md).
 
@@ -174,7 +174,7 @@ The model reproduces control flow and I/O order and records every stub. It shows
 
 ### CPU model
 
-`grdemu` accepts an allowlist of Unicorn cores (`default`, `arm926`, `arm946`, `arm1026`, `arm1136`, `arm1176`, `ti925t`); `default` is model 5, ARM1176 on the tested installation. The Monitor's `MOV r0,#0xd3; MSR CPSR_c,r0` (`0x1e8..0x1ef`) shows the difference that matters: with FIQ initially unmasked, the ARM1176 model leaves the F bit clear while the other cores set it. Controls across models agree where they were compared: cold boots under default, ARM926, ARM946 and ARM1176 all reach `MainCtrl` at 3,131,753 virtual instructions, and four Monitor-to-application reset controls reach identical hand-off fields at 1,167,353. This is a limit of the model, not evidence about the camera's CPU, and it proves nothing about FIQ races ([tools/CPU_MODELS.md](../../tools/CPU_MODELS.md)).
+`grdemu` accepts an allowlist of Unicorn cores (`default`, `arm926`, `arm946`, `arm1026`, `arm1136`, `arm1176`, `ti925t`); `default` is model 5, ARM1176 on the tested installation. The Monitor's `MOV r0,#0xd3; MSR CPSR_c,r0` (`0x1e8..0x1ef`) shows the difference that matters: with FIQ initially unmasked, the ARM1176 model leaves the F bit clear while the other cores set it. Controls across models agree where they were compared: cold boots under default, ARM926, ARM946 and ARM1176 all reach `MainCtrl` at 3,131,753 virtual instructions, and four Monitor-to-application reset controls reach identical hand-off fields at 1,167,353. This is a limit of the model, not evidence about the camera's CPU, and it proves nothing about FIQ races (tools/CPU_MODELS.md).
 
 ### Captured-Monitor harness
 
@@ -193,7 +193,7 @@ Runs stop where the model stops, not where the camera would. The original image 
 
 ### Peripheral profiles
 
-The captured-Monitor profiles take an optional `peripherals` object ([tools/PERIPHERALS.md](../../tools/PERIPHERALS.md)): `secondary_timer` (channel 2 reload, mask and write-0-to-clear behaviour with a supplied shared-clock calibration), `gpio_irq` (pending, mask and W0C registers; aggregate INTC line 11) and `gpio43_notifications` (strictly increasing virtual times, at most 64, only GPIO43). They are pending-state inputs, not motor simulations or measured edges.
+The captured-Monitor profiles take an optional `peripherals` object (tools/PERIPHERALS.md): `secondary_timer` (channel 2 reload, mask and write-0-to-clear behaviour with a supplied shared-clock calibration), `gpio_irq` (pending, mask and W0C registers; aggregate INTC line 11) and `gpio43_notifications` (strictly increasing virtual times, at most 64, only GPIO43). They are pending-state inputs, not motor simulations or measured edges.
 
 ### Writers driven in the model (`EMU`)
 
@@ -252,8 +252,8 @@ The captured Monitor and the original 1.08 code, on the same OneNAND model, repl
 | CP15 reads succeed | `MRC p15` hangs the camera's core at boot; the firmware itself contains no CP15 instruction | `HW` |
 | Largest free KernPool block about 78-80 KB | 3.9 KB with the 29.8 KB Koma body still allocated (6,656 B with a smaller module); packages now link a static resident region at `0x3dae00` | `HW` |
 | Self-modifying code coherent | Also coherent on the camera: a rewritten immediate ran its new value | `HW` |
-| The `-VER` 3 s timer message `0xa201` never expired in the model; the tether arm had to inject it and the model's state words stayed at 2 | On the camera `0xa201` arrived in the record runner, `0xd2770` returned -1 and the runner exited (tether 1.4 fix; the injected run reproduced the -1 but not the exit) | `EMU` ([FIX-1.4](../../analysis/hw-tests/tether-debug/FIX-1.4.md)) |
-| Tether scenarios run one session; the USB bus is not modelled | A second tether session started 5-12 s after the previous `remtout` stalled for about 10 s on hardware (arm 10.41 s). The cause was found by static analysis (LCD driver mutex `0x2c02ec` left taken on the capture path) and fixed by `stallfix`; arm time with the fix 0.66 s | `HW`, `STATIC` ([ROOT-CAUSE](../../analysis/stall/ROOT-CAUSE.md)) |
+| The `-VER` 3 s timer message `0xa201` never expired in the model; the tether arm had to inject it and the model's state words stayed at 2 | On the camera `0xa201` arrived in the record runner, `0xd2770` returned -1 and the runner exited (tether 1.4 fix; the injected run reproduced the -1 but not the exit) | `EMU` (FIX-1.4) |
+| Tether scenarios run one session; the USB bus is not modelled | A second tether session started 5-12 s after the previous `remtout` stalled for about 10 s on hardware (arm 10.41 s). The cause was found by static analysis (LCD driver mutex `0x2c02ec` left taken on the capture path) and fixed by `stallfix`; arm time with the fix 0.66 s | `HW`, `STATIC` (ROOT-CAUSE) |
 | The file layer is a host directory; FAT and the SD driver are skipped | On a 64 GB FAT32 card the stock `-NLST /EXT0` never completes (reader `0xb7954` sizes the root listing from the FAT16 root-entry count, 0 on FAT32). The model never runs that code | `HW`, `STATIC` |
 
 An emulator render alone therefore does not confirm a menu or OSD change; it shows only what the firmware's text and box routines draw. Live-view and tether frame rates are measured on a camera only ([13](13-display-live-view-and-usb-streaming.md)). Check visual and timing changes on hardware.
@@ -264,18 +264,18 @@ All of `tools/` is in this repository. Only `grdusb`, `komaset/bridge` (komabrid
 
 | Tool | Purpose | Evidence class of output | Touches a camera |
 |---|---|---|---|
-| [`tools/grdemu/`](../../tools/grdemu/) | Unicorn boot model of the 2.40 firmware: core, peripherals, stubs, OneNAND model, capture-device stand-in, captured-Monitor recovery harness (`python -m grdemu SCENARIO` with `PYTHONPATH=tools`; the Monitor harnesses need local files) | `EMU` | No |
+| `tools/grdemu/` | Unicorn boot model of the 2.40 firmware: core, peripherals, stubs, OneNAND model, capture-device stand-in, captured-Monitor recovery harness (`python -m grdemu SCENARIO` with `PYTHONPATH=tools`; the Monitor harnesses need local files) | `EMU` | No |
 | [`tools/grdusb/`](../../tools/grdusb/README.md) | Client for Ricoh's USB vendor protocol: `list`, `ver`, `info`, `ls`, `get`, `get-many`, gated `stage-update`; `mock.py` is a simulated camera for tests ([07](07-usb-protocol.md)) | `HW` with `--live`; `--mock` and `--dry-run` produce no hardware evidence | Only with `--live` |
-| [`tools/grdscript/`](../../tools/grdscript/README.md) | `lint`, `explain` and `build` for `SCRIPT.MG1` card scripts; lint runs the firmware's own parser under Unicorn and refuses dump, install, power-off and power-key constructs ([08](08-card-scripts-and-service-terminal.md)) | `EMU`; its generated macros are untested on a camera | No |
-| [`tools/grdlook/`](../../tools/grdlook/README.md) | Mac photo looks and tone-curve design: `extract-curves` reads the five tone tables from the payload, `design-curve`, `apply`, `compare`, B&W tone prototype and its verifier ([06](06-image-pipeline-and-color.md)) | Tables `STATIC`; native chain `EMU` (port writes, not pixels); looks are approximations | No |
-| [`tools/grdui/`](../../tools/grdui/PLAYGROUND.md) | Runs the firmware's own GUI in the emulator; browser playground (`tools/check.py playground` or `python -m tools.grdui.playground_web`) | `EMU` | No |
-| [`tools/grdpatch/`](../../tools/grdpatch/) | Declarative patch spec to `DO_NOT_FLASH_*` test images and the card-module loader assembly; never flashes | `STATIC` | No |
-| [`tools/spare_test/`](../../tools/spare_test/) | Judges a tone test from files on a card (`identify`, `compare-curve`, `compare-same`, `compare-dump`); reads and prints only; thresholds were tuned on synthetic images | Measurement on camera-written files; verdicts are `INFERRED` | No |
-| [`tools/check.py`](../../tools/check.py), [`tools/verify_saved_evidence.py`](../../tools/verify_saved_evidence.py) | `check.py` is the entry for `test`, `test-all`, `verify`, `playground`, `list`; `verify_saved_evidence.py` runs the 13 retained-evidence checks without replaying firmware ([VERIFYING.md](../../tools/VERIFYING.md)). `check.py test` does not run `tools/koma/tests`; those run with `run_tests.py` | Checks that saved reports are self-consistent; not camera evidence | No |
+| `tools/grdscript/` | `lint`, `explain` and `build` for `SCRIPT.MG1` card scripts; lint runs the firmware's own parser under Unicorn and refuses dump, install, power-off and power-key constructs ([08](08-card-scripts-and-service-terminal.md)) | `EMU`; its generated macros are untested on a camera | No |
+| `tools/grdlook/` | Mac photo looks and tone-curve design: `extract-curves` reads the five tone tables from the payload, `design-curve`, `apply`, `compare`, B&W tone prototype and its verifier ([06](06-image-pipeline-and-color.md)) | Tables `STATIC`; native chain `EMU` (port writes, not pixels); looks are approximations | No |
+| `tools/grdui/` | Runs the firmware's own GUI in the emulator; browser playground (`tools/check.py playground` or `python -m tools.grdui.playground_web`) | `EMU` | No |
+| `tools/grdpatch/` | Declarative patch spec to `DO_NOT_FLASH_*` test images and the card-module loader assembly; never flashes | `STATIC` | No |
+| `tools/spare_test/` | Judges a tone test from files on a card (`identify`, `compare-curve`, `compare-same`, `compare-dump`); reads and prints only; thresholds were tuned on synthetic images | Measurement on camera-written files; verdicts are `INFERRED` | No |
+| [`tools/check.py`](../../tools/check.py), `tools/verify_saved_evidence.py` | `check.py` is the entry for `test`, `test-all`, `verify`, `playground`, `list`; `verify_saved_evidence.py` runs the 13 retained-evidence checks without replaying firmware (VERIFYING.md). `check.py test` does not run `tools/koma/tests`; those run with `run_tests.py` | Checks that saved reports are self-consistent; not camera evidence | No |
 | [`tools/komaset/`](../../tools/komaset/README.md) | `komaset.py` converts the 4 KB settings block (`PARAM.CUR`/`PARAM.DAT`) to and from text, diffs and merges; `bridge/komabridge.py` is the local USB HTTP bridge; `web/koma-setup.html` is the Koma Setup page | CLI: `STATIC` on files; bridge `--real`: `HW`; `--mock`: simulated | Bridge with `--real` only |
 | [`tools/komacam/`](../../tools/komacam/README.md) | GR DIGITAL as a webcam: MJPEG stream, virtual camera or frame dump; a client of komabridge | `HW` with `--spawn real`; mock/emulator spawns are simulated | Only with `--spawn real` |
 
-Other helpers in `tools/` (emulator runners `emulate_*.py` and `probe_*.py`, `grd_lifecycle.py`, `grd_verify.py`, Ghidra export scripts, the CA-1 pulser sketch) are described in [tools/README.md](../../tools/README.md).
+Other helpers in `tools/` (emulator runners `emulate_*.py` and `probe_*.py`, `grd_lifecycle.py`, `grd_verify.py`, Ghidra export scripts, the CA-1 pulser sketch) are described in tools/README.md.
 
 ### Static analysis and the ELF wrapper
 
@@ -299,14 +299,14 @@ Ghidra and REA work on `firmware/derived/grd240.elf`, a container made by `tools
 
 - [tools/koma/cli.py](../../tools/koma/cli.py), [tools/koma/features/__init__.py](../../tools/koma/features/__init__.py), [tools/koma/features/telemetry.py](../../tools/koma/features/telemetry.py): commands, default set, `CAMERA_OPTS` (unused), `telemetry.cp15` default
 - [tools/koma/README.md](../../tools/koma/README.md), [tools/koma/loader.py](../../tools/koma/loader.py): command table, `make-loader`
-- [analysis/sdhc/bundle/build.py](../../analysis/sdhc/bundle/build.py), [analysis/sdhc/bundle/README.md](../../analysis/sdhc/bundle/README.md): koma04w build (widefs, static resident, `cp15=off`)
-- [analysis/sdhc/driver/build.py](../../analysis/sdhc/driver/build.py): generation 2 Koma firmware image builder
-- [tools/CPU_MODELS.md](../../tools/CPU_MODELS.md), [tools/PERIPHERALS.md](../../tools/PERIPHERALS.md), [analysis/arm-cpu-profiles/report.json](../../analysis/arm-cpu-profiles/report.json): CPU allowlist, FIQ difference, 3,131,753 / 1,167,353 controls
-- [analysis/lifecycle-integration/marker-native.json](../../analysis/lifecycle-integration/marker-native.json), [analysis/lifecycle-integration/stock-rescue.json](../../analysis/lifecycle-integration/stock-rescue.json), [analysis/captured-monitor-emulation/](../../analysis/captured-monitor-emulation/): captured-Monitor harness results
-- [analysis/emu-writers/README.md](../../analysis/emu-writers/README.md): EXIF/MakerNote/DNG writers
-- [analysis/emu-update-replay/README.md](../../analysis/emu-update-replay/README.md): update replay
-- [analysis/map-validation/](../../analysis/map-validation/), [analysis/getter-call-repair/README.md](../../analysis/getter-call-repair/README.md): map quality, `0x6e91c` repair
-- [analysis/hw-tests/tether-debug/FIX-1.4.md](../../analysis/hw-tests/tether-debug/FIX-1.4.md), [analysis/tether-feature/README.md](../../analysis/tether-feature/README.md): `0xa201` timer, USB bus not modelled
-- [analysis/stall/ROOT-CAUSE.md](../../analysis/stall/ROOT-CAUSE.md), [analysis/hw-tests/RUNBOOK-2026-11-08.md](../../analysis/hw-tests/RUNBOOK-2026-11-08.md): second-session stall and its fix on hardware
-- [analysis/sdhc/widefs/ROOT-NLST-64GB.md](../../analysis/sdhc/widefs/ROOT-NLST-64GB.md): 64 GB FAT32 root listing
-- [tools/README.md](../../tools/README.md), [tools/VERIFYING.md](../../tools/VERIFYING.md): tool inventory and verifiers
+- analysis/sdhc/bundle/build.py, analysis/sdhc/bundle/README.md: koma04w build (widefs, static resident, `cp15=off`)
+- analysis/sdhc/driver/build.py: generation 2 Koma firmware image builder
+- tools/CPU_MODELS.md, tools/PERIPHERALS.md, analysis/arm-cpu-profiles/report.json: CPU allowlist, FIQ difference, 3,131,753 / 1,167,353 controls
+- analysis/lifecycle-integration/marker-native.json, analysis/lifecycle-integration/stock-rescue.json, analysis/captured-monitor-emulation/: captured-Monitor harness results
+- analysis/emu-writers/README.md: EXIF/MakerNote/DNG writers
+- analysis/emu-update-replay/README.md: update replay
+- analysis/map-validation/, analysis/getter-call-repair/README.md: map quality, `0x6e91c` repair
+- analysis/hw-tests/tether-debug/FIX-1.4.md, analysis/tether-feature/README.md: `0xa201` timer, USB bus not modelled
+- analysis/stall/ROOT-CAUSE.md, analysis/hw-tests/RUNBOOK-2026-11-08.md: second-session stall and its fix on hardware
+- analysis/sdhc/widefs/ROOT-NLST-64GB.md: 64 GB FAT32 root listing
+- tools/README.md, tools/VERIFYING.md: tool inventory and verifiers

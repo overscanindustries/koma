@@ -1,27 +1,30 @@
 # Contributing
 
-Create a Python environment and install dependencies:
+## Development setup
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
 
-The app needs Python 3.10 or newer. Node is needed to build its interface. Building firmware features needs the toolchain in [building](docs/building.md).
+- **Desktop app UI:** requires Node (`cd tools/komaapp && npm ci && npm run build`).
+- **Firmware packages:** requires LLVM 20 and your own copy of Ricoh's 2.40 firmware (see [docs/building.md](docs/building.md)).
 
-Run tests with:
+## Running tests
 
 ```sh
-python tools/check.py test
+.venv/bin/python tools/check.py test       # fast offline suite
+.venv/bin/python tools/check.py links      # verify no broken markdown links
 ```
 
-## Offline release check
+For a full release check (including rebuilding release deltas, browser installer checks, and packaging), install `requirements-release.txt`, set `KOMA_FIRMWARE` (path to `qrflect3`) and `KOMA_RICOH_EXE` (path to `gr-240.exe`), and run:
 
-Install `requirements-release.txt` in the virtual environment, run `npm ci` in `tools/komaapp`, and install Chrome or Chromium, Tk and the [firmware toolchain](docs/building.md). Set `KOMA_FIRMWARE` to the full stock 2.40 `qrflect3` file and `KOMA_RICOH_EXE` to the original `gr-240.exe`. Use absolute paths.
+```sh
+.venv/bin/python tools/check_release.py
+```
 
-Run `python tools/check_release.py` from the checkout. It rebuilds in temporary storage, compares release files, runs the complete simulated interruption sweep and checks the app, setup page, bridge, launcher and packaging. The test summary flags skipped cases. Smoke output distinguishes installation checks from exercised hooks. On macOS the launcher runs Tk and AppKit in separate processes.
+## Reporting issues
 
-For Homebrew, run `python packaging/check_formula.py dist/koma_gr-1.1.0.tar.gz /path/to/Formula/koma.rb --render` with the final source archive and a new output path. Run it again without `--render` against the exact file to publish. Stop if verification fails. The repository template intentionally contains a placeholder.
+When reporting a camera issue, include the camera model, Koma version from **SETUP → KOMA VERSION**, steps to reproduce, expected behavior, and actual behavior. Never commit camera serial numbers, personal data, or Ricoh firmware bytes.
 
-When reporting a camera result, include the camera model, firmware tag from the menu, steps, expected result and actual result. Never commit camera serial numbers or personal data.
-
-Koma is developed with AI assistance; every change is reviewed and hardware results are tested by the maintainer.
+Koma is developed with AI assistance; every change is reviewed by the maintainer.

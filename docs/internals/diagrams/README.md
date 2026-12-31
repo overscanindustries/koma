@@ -1,6 +1,6 @@
 # Diagrams
 
-Ten standalone diagrams (diagram 1 is split in two). Each has `.html` (page with title, caption and sources), `.svg` (diagram only) and `.png` (2x render of the SVG). Every label comes from the internals chapters or the analysis files named in each page's footer; nothing here is new evidence. Tags follow [the status tags](../evidence-ledger.md): `HW`, `EMU`, `STATIC`, `INFERRED`.
+Ten standalone diagrams (diagram 1 is split in two). Each has `.html` (page with title, caption and sources), `.svg` (diagram only) and `.png` (2x render of the SVG). Every label comes from the internals chapters or the analysis files named in each page's footer; nothing here is new evidence. Tags follow [index](README.md): `HW`, `EMU`, `STATIC`, `INFERRED`.
 
 The SVG and HTML files load Instrument Serif, Geist and Geist Mono from Google Fonts; offline, a fallback face is used and text widths shift slightly. The PNGs were rendered from the SVGs with headless Chrome. To change a diagram, edit the SVG and the matching `<svg>` block in the HTML page, then re-render the PNG at twice the `viewBox` size.
 

@@ -13,7 +13,7 @@ Serves 127.0.0.1:8765. Phone mode (--lan at start, or the app's Settings > Use o
 adds this computer's network address, with a one-time pairing code by QR and a token required on every request there.
 Endpoints (JSON unless noted):
   GET  /                  the Koma app (tools/komaapp/dist, built with `npm run build`; without a build the old page)
-  GET  /legacy            the Koma Setup page (web/koma-setup.html); GET /settings-map.json the map; GET /api the list
+  GET  /settings-map.json the map; GET /api the endpoint list
   GET  /status            bridge and camera state; touches no camera unless a new one has to be opened
   GET  /settings          RETR /EXT0/PARAM.CUR, base64 plus the komaset `check` summary
   POST /settings          {"data": base64 of 4096 bytes}; envelope-checked; -STOR to /EXT0/PARAM.DAT; read back
@@ -2284,7 +2284,6 @@ REPO_ROOT = KOMASET_DIR.parent.parent
 # The page shell holds no camera access, so --lan serves it without the token.
 STATIC_ROUTES = {
     "/": (PAGE_PATH, "text/html; charset=utf-8"),  # the Koma app (tools/komaapp/dist) instead, once it is built
-    "/legacy": (PAGE_PATH, "text/html; charset=utf-8"),  # the pre-1.0 page: a checkout only (not in the koma-gr wheel)
     "/manifest.webmanifest": (KOMASET_DIR / "web" / "manifest.webmanifest", "application/manifest+json"),
     "/sw.js": (KOMASET_DIR / "web" / "sw.js", "application/javascript"),
 }
@@ -2301,7 +2300,7 @@ _APP_TYPES = {".html": "text/html; charset=utf-8", ".js": "application/javascrip
 # First path segments that belong to the bridge (endpoints and its own static files). No app file is ever served in
 # their place, so a file added to the app's public/ can neither shadow an endpoint nor skip the --lan token check.
 _API_ROOTS = {"status", "settings", "settings-map.json", "reboot", "photos", "tether", "live", "ram", "keys", "dial",
-              "api", "analysis", "docs", "legacy", "manifest.webmanifest", "sw.js", "install", "komalog", "webcam",
+              "api", "analysis", "docs", "manifest.webmanifest", "sw.js", "install", "komalog", "webcam",
               "phone"}
 
 
@@ -2515,7 +2514,7 @@ def make_handler(link: Link, port: int, token: str | None = None):
                 if self.command == "OPTIONS" or self._token_ok():
                     return True
                 path = urlsplit(self.path).path
-                if self.command in ("GET", "HEAD") and (path in STATIC_ROUTES or path == "/legacy/" or app_file(path)):
+                if self.command in ("GET", "HEAD") and (path in STATIC_ROUTES or app_file(path)):
                     return True  # page shell, the app's files: no camera access
                 self._json(403, {"error": "token required (?token= or X-Koma-Token)", "code": "token"})
                 return False
@@ -2548,12 +2547,6 @@ def make_handler(link: Link, port: int, token: str | None = None):
             url = urlsplit(self.path)
             route = url.path.rstrip("/") or "/"
             query = parse_qs(url.query)
-            if method in ("GET", "HEAD") and url.path == "/legacy/":  # the old page's relative links need /legacy
-                self.send_response(301)
-                self.send_header("Location", "/legacy" + ("?" + url.query if url.query else ""))
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
             try:
                 if route == "/webcam" or route.startswith("/webcam/"):  # the Webcam area (webcamhost.py)
                     import webcamhost
@@ -2700,7 +2693,7 @@ def make_handler(link: Link, port: int, token: str | None = None):
                     return self._send(200, MAP_PATH.read_bytes(), "application/json")
                 if method == "GET" and route == "/api":
                     return self._json(200, {"bridge": "komabridge", "endpoints": [
-                        "GET / (the Koma app)", "GET /legacy (the Koma Setup page)", "GET /settings-map.json", "GET /ram?off=&len=", "POST /ram",
+                        "GET / (the Koma app)", "GET /settings-map.json", "GET /ram?off=&len=", "POST /ram",
                         "POST /ram/batch",
                         "GET /status", "GET /settings", "POST /settings", "POST /reboot", "GET /photos",
                         "GET /photos/<folder>/<name>[?thumb=1]", "GET|POST|DELETE /photos/import[?job=1]",

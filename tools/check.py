@@ -4,6 +4,7 @@
     python tools/check.py test       fast suite; writes nothing tracked
     python tools/check.py test-all   everything, including slow and fixture-regenerating tests
     python tools/check.py verify     retained-evidence checks (read-only)
+    python tools/check.py links      check markdown files for broken relative links
     python tools/check.py playground [args]   start the browser playground
     python tools/check.py list       show how every test file is classified
 
@@ -291,6 +292,29 @@ def cmd_verify(_):
     return run_steps(steps, 'verify')
 
 
+def cmd_links(_):
+    import re
+    link_re = re.compile(r'\[([^\]]+)\]\(([^)#]+)(#[^)]*)?\)')
+    broken = []
+    for md in sorted(ROOT.rglob('*.md')):
+        if any(part in ('.git', 'node_modules', '.venv') for part in md.parts):
+            continue
+        text = md.read_text(encoding='utf-8', errors='ignore')
+        for m in link_re.finditer(text):
+            target = m.group(2).strip()
+            if not target or target.startswith(('http://', 'https://', 'mailto:')):
+                continue
+            if not (md.parent / target).resolve().exists():
+                broken.append((md.relative_to(ROOT), target))
+    if broken:
+        for path, target in broken:
+            print(f'BROKEN: {path} -> {target}', file=sys.stderr)
+        print(f'{len(broken)} broken markdown link(s)', file=sys.stderr)
+        return 1
+    print('All markdown links OK.')
+    return 0
+
+
 def cmd_playground(args):
     command = [python(ROOT), '-m', 'tools.grdui.playground_web'] + (args.extra or ['--port', '0', '--open'])
     return subprocess.call(command, cwd=ROOT, env=env_for(ROOT))
@@ -323,7 +347,7 @@ def main(argv=None):
         return cmd_unittest_runner(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    for name, function in (('test', cmd_test), ('test-all', cmd_test_all), ('verify', cmd_verify), ('list', cmd_list)):
+    for name, function in (('test', cmd_test), ('test-all', cmd_test_all), ('verify', cmd_verify), ('links', cmd_links), ('list', cmd_list)):
         command = sub.add_parser(name)
         command.set_defaults(function=function)
         if name in ('test', 'test-all'):

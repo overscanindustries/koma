@@ -7,7 +7,7 @@
   import {onMount, untrack} from 'svelte';
   import {st, save, plan, next, back, cardJob, installInfo, readPackage, packageMeta, sendStock} from '../../lib/onboard.svelte.js';
   import {canWrite, chooseCard, writeCard, verifyFileList, download} from '../../lib/onboardCard.js';
-  import {W, SOURCES} from '../../lib/onboardWords.js';
+  import {W} from '../../lib/onboardWords.js';
   import {komaVersionText} from '../../lib/words.js';
   import Spread from '../../components/onboard/Spread.svelte';
   import SpecSheet from '../../components/ui/SpecSheet.svelte';
@@ -159,7 +159,6 @@
       ...(!fsRoute && phase === 'saved' ? [W.card.checkLine] : [])]);
   const busy = $derived(phase === 'prep' || phase === 'write' || phase === 'verify');
   const record = $derived(st[rec]);
-  const src = $derived(trip === 3 || irom ? SOURCES.irom : trip === 2 ? SOURCES.card2 : SOURCES.card);
   const detailText = $derived([
     record ? 'Card folder: ' + (record.folder || '--') : '',
     ...(record ? record.files.map(f => f.name + ': ' + f.bytes + ' bytes, SHA-256 ' + f.sha.slice(0, 8) + ', read back') : []),
@@ -172,7 +171,6 @@
     needsStock ? 'Ricoh’s file: gr-240.exe from Ricoh’s GR DIGITAL 2.40 update, or the qrflect3 inside it.' : '',
     trip === 1 && st.backup && st.backup.b64 ? 'Backup: ' + st.backup.name : '',
     detail,
-    'Source: ' + src[0] + ' [' + src[1] + ']',
   ].filter(Boolean).join('\n'));
 </script>
 

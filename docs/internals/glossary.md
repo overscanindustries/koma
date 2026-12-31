@@ -1,6 +1,6 @@
 # Glossary
 
-Terms used in the internals chapters and the Koma tools. Each entry gives a definition, the chapter that treats it, and one tag (`HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md)). Addresses are firmware 2.40 runtime addresses unless stated; the [address index](address-index.md) lists them all.
+Terms used in the internals chapters and the Koma tools. Each entry gives a definition, the chapter that treats it, and one tag (`HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md)). Addresses are firmware 2.40 runtime addresses unless stated; the [address index](address-index.md) lists them all.
 
 Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-boot-chain-and-monitor.md) boot chain and Monitor, [03](03-firmware-image-and-update-format.md) image and update format, [04](04-application-architecture.md) application architecture, [05](05-settings-and-adjustment-store.md) settings and adjustment store, [06](06-image-pipeline-and-color.md) image pipeline and color, [07](07-usb-protocol.md) USB protocol, [08](08-card-scripts-and-service-terminal.md) card scripts and service terminal, [09](09-recovery-and-failure-modes.md) recovery and failure modes, [10](10-emulator-and-tooling.md) emulator and tooling, [11](11-modification-playbook.md) modification playbook, [12](12-version-history.md) version history, [13](13-display-live-view-and-usb-streaming.md) display, live view and USB streaming.
 
@@ -227,7 +227,7 @@ Chapters: [01](01-hardware-and-memory-map.md) hardware and memory map, [02](02-b
 
 | Term | Definition | Ch. | Tag |
 |---|---|---|---|
-| `HW`, `EMU`, `STATIC`, `INFERRED` | The four evidence tags, defined in [features](evidence-ledger.md) | — | — |
+| `HW`, `EMU`, `STATIC`, `INFERRED` | The four evidence tags, defined in [index](README.md) | — | — |
 | Bounded negative | A search that found nothing within a stated boundary; not proof of absence | — | — |
 | Model, supplied | Emulator terms: behaviour written for the model, or an input chosen for a run. A modelled result is not a hardware result | 10 | — |
 | Fixture | A test image or routine used only in the emulator | 10 | — |

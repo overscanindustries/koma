@@ -2,7 +2,7 @@
 
 The GR DIGITAL keeps two unrelated kinds of stored state. User settings live in a 4 KB RAM block at `0x1b000`, guarded by a magic and a 32-bit checksum, loaded at startup and saved at power-off. Koma keeps its own settings, recipe store and settings-file header in an unused part of that block, and adds a card import (`PARAM.DAT`) and export (`PARAM.CUR`) of the whole block, proven by a cross-body mirror on hardware. The factory adjustment store (calibration and register values) lives in flash block `0x3d`, is loaded into SDRAM at `0x08010000`, and is guarded by a magic byte and its own sum; Ricoh's `qrflect7` rewrites part of it during an official update.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, as defined in [features](evidence-ledger.md) and the [index](README.md). Related: [03 firmware image and update format](03-firmware-image-and-update-format.md), [04 application architecture](04-application-architecture.md), [06 image pipeline and color](06-image-pipeline-and-color.md), [07 USB protocol](07-usb-protocol.md), [08 card scripts and service terminal](08-card-scripts-and-service-terminal.md), [09 recovery and failure modes](09-recovery-and-failure-modes.md), [11 modification playbook](11-modification-playbook.md), [12 version history](12-version-history.md).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, as defined in [index](README.md) and the [index](README.md). Related: [03 firmware image and update format](03-firmware-image-and-update-format.md), [04 application architecture](04-application-architecture.md), [06 image pipeline and color](06-image-pipeline-and-color.md), [07 USB protocol](07-usb-protocol.md), [08 card scripts and service terminal](08-card-scripts-and-service-terminal.md), [09 recovery and failure modes](09-recovery-and-failure-modes.md), [11 modification playbook](11-modification-playbook.md), [12 version history](12-version-history.md).
 
 Addresses are firmware 2.40 runtime addresses. `0x0801xxxx` addresses are the SDRAM copy of the adjustment store; the store offset is the low 16 bits (`0x080113f0` is offset `0x13f0`). "ADJ" means the adjustment store unless it says "ADJ button". Two checksums appear in this chapter and must not be confused: the **settings checksum** (block `0x1b000`, u32 at `0x1bffc`) and the **store sum** (block `0x3d`, word at `0x1ffc`). Unit-specific values (camera ID, MakerNote tag `0x5`, Camera Info tags 4, `0xc`, `0x14`, either checksum value) are deliberately not given.
 
@@ -409,19 +409,19 @@ Selectors `0x14` and `0x18` also map to `0x19bb30`; `0x0e` maps to `0x19db30` (i
 
 ## Evidence
 
-- [`analysis/settings-map/README.md`](../../analysis/settings-map/README.md), [`tools/komaset/settings-map.json`](../../tools/komaset/settings-map.json), [`tools/komaset/build_settings_map.py`](../../tools/komaset/build_settings_map.py): byte map, checksum, menu rows, exclusions
+- `analysis/settings-map/README.md`, [`tools/komaset/settings-map.json`](../../tools/komaset/settings-map.json), [`tools/komaset/build_settings_map.py`](../../tools/komaset/build_settings_map.py): byte map, checksum, menu rows, exclusions
 - [`tools/komaset/README.md`](../../tools/komaset/README.md), [`tools/komaset/komaset.py`](../../tools/komaset/komaset.py), [`tools/komaset/verify_session.py`](../../tools/komaset/verify_session.py): host side of import/export
-- [`analysis/settings-io/README.md`](../../analysis/settings-io/README.md), [`tools/koma/features/settingsio.py`](../../tools/koma/features/settingsio.py), [`tools/koma/features/settingsio_menu.py`](../../tools/koma/features/settingsio_menu.py): `PARAM.DAT`/`PARAM.CUR`/`PARAM.SAV`, `KSIO`
-- [`analysis/hw-tests/RUNBOOK-2026-11-08-PM.md`](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md) (Results, blocks 1-3): `/IROM` package, exports, cross-body mirror; [`analysis/hw-tests/RUNBOOK-2026-11-08.md`](../../analysis/hw-tests/RUNBOOK-2026-11-08.md): stall-fix A/B
-- [`analysis/sdhc/bundle/README.md`](../../analysis/sdhc/bundle/README.md), [`analysis/sdhc/bundle/koma04w.grmod`](../../analysis/sdhc/bundle/koma04w.grmod): installed package
-- [`analysis/param-dat-sibling/README.md`](../../analysis/param-dat-sibling/README.md) (section 6): `0xd095c`, no `PARAM.DAT` in GR 2.40
+- `analysis/settings-io/README.md`, [`tools/koma/features/settingsio.py`](../../tools/koma/features/settingsio.py), [`tools/koma/features/settingsio_menu.py`](../../tools/koma/features/settingsio_menu.py): `PARAM.DAT`/`PARAM.CUR`/`PARAM.SAV`, `KSIO`
+- `analysis/hw-tests/RUNBOOK-2026-11-08-PM.md` (Results, blocks 1-3): `/IROM` package, exports, cross-body mirror; `analysis/hw-tests/RUNBOOK-2026-11-08.md`: stall-fix A/B
+- `analysis/sdhc/bundle/README.md`, `analysis/sdhc/bundle/koma04w.grmod`: installed package
+- `analysis/param-dat-sibling/README.md` (section 6): `0xd095c`, no `PARAM.DAT` in GR 2.40
 - [`tools/koma/features/bwrecipes.py`](../../tools/koma/features/bwrecipes.py), [`tools/koma/features/fx.py`](../../tools/koma/features/fx.py), [`tools/koma/features/stallfix.py`](../../tools/koma/features/stallfix.py), [`tools/koma/features/peaking.py`](../../tools/koma/features/peaking.py), [`tools/koma/features/menu5.py`](../../tools/koma/features/menu5.py), [`tools/koma/features/__init__.py`](../../tools/koma/features/__init__.py), [`tools/koma/installer.py`](../../tools/koma/installer.py): Koma area layout
-- [`analysis/koma-modes/README.md`](../../analysis/koma-modes/README.md), [`analysis/peaking/README.md`](../../analysis/peaking/README.md), [`analysis/stall/ROOT-CAUSE.md`](../../analysis/stall/ROOT-CAUSE.md), [`analysis/recipe-slots/README.md`](../../analysis/recipe-slots/README.md)
-- [`analysis/emu-update-replay/README.md`](../../analysis/emu-update-replay/README.md): marker dating, migration writers, stalled store commit
-- [`analysis/downgrade-plan/`](../../analysis/downgrade-plan/): `+0x18ec`/`+0x18ed` readers and compiled defaults, round-trip literals
-- [`analysis/store-recipes/README.md`](../../analysis/store-recipes/README.md), [`analysis/tone-mode-mapping/README.md`](../../analysis/tone-mode-mapping/README.md): store bytes at `+0x13f0`, selectors, RAM-only store routes
-- [`analysis/spare-usb/README.md`](../../analysis/spare-usb/README.md), [`analysis/card-metadata/`](../../analysis/card-metadata/): MakerNote and tag 5 on both bodies
-- [`analysis/usb-first-contact/README.md`](../../analysis/usb-first-contact/README.md): the spare's official update
-- [`analysis/shutdown-analysis-repair/README.md`](../../analysis/shutdown-analysis-repair/README.md), [`analysis/shutdown-ack-dependency/`](../../analysis/shutdown-ack-dependency/): power-off save, store bits read at shutdown
-- [`archive/research/card-evidence.md`](../../archive/research/card-evidence.md): MakerNote input struct and byte sources; [`archive/research/downgrade-plan.md`](../../archive/research/downgrade-plan.md): round trip and `+0x18ed`
-- [`archive/STATUS.md`](../../archive/STATUS.md) (section 1, 2026-11-06 night spare entry): spare tag 5 `2007-09` after the official update
+- `analysis/koma-modes/README.md`, `analysis/peaking/README.md`, `analysis/stall/ROOT-CAUSE.md`, `analysis/recipe-slots/README.md`
+- `analysis/emu-update-replay/README.md`: marker dating, migration writers, stalled store commit
+- `analysis/downgrade-plan/`: `+0x18ec`/`+0x18ed` readers and compiled defaults, round-trip literals
+- `analysis/store-recipes/README.md`, `analysis/tone-mode-mapping/README.md`: store bytes at `+0x13f0`, selectors, RAM-only store routes
+- `analysis/spare-usb/README.md`, `analysis/card-metadata/`: MakerNote and tag 5 on both bodies
+- `analysis/usb-first-contact/README.md`: the spare's official update
+- `analysis/shutdown-analysis-repair/README.md`, `analysis/shutdown-ack-dependency/`: power-off save, store bits read at shutdown
+- [index](README.md): MakerNote input struct and byte sources; `archive/research/downgrade-plan.md`: round trip and `+0x18ed`
+- `archive/STATUS.md` (section 1, 2026-11-06 night spare entry): spare tag 5 `2007-09` after the official update

@@ -9,7 +9,7 @@
   import {cam} from '../../lib/camera.svelte.js';
   import {komaVersionText} from '../../lib/words.js';
   import {st, save, plan, next, back, confirm, packageMeta, readPackage, pkgFacts, settled, problemWords} from '../../lib/onboard.svelte.js';
-  import {W, SOURCES} from '../../lib/onboardWords.js';
+  import {W} from '../../lib/onboardWords.js';
   import Spread from '../../components/onboard/Spread.svelte';
   import StatusLine from '../../components/ui/StatusLine.svelte';
   import PhaseList from '../../components/ui/PhaseList.svelte';
@@ -93,9 +93,7 @@
     why === 'otherBuild' || why === 'incomplete' ? 'Not confirmed: ' + why : '',
     pkg && pkg.build ? 'This computer: ' + (vText || 'Koma') + ', build ' + pkg.build : '',
     st.confirmed && st.confirmed.tag ? 'Newest photo ' + st.confirmed.photo + ': tag ' + st.confirmed.tag : '',
-    'Source: ' + (official ? officialSource()[0] + ' [' + officialSource()[1] + ']' : SOURCES.connect[0] + ' [' + SOURCES.connect[1] + ']'),
   ].filter(Boolean).join('\n'));
-  function officialSource() { return st.cam && st.cam.gen === 1 ? SOURCES.official[1] : SOURCES.official.other; }
 </script>
 
 {#snippet figure()}

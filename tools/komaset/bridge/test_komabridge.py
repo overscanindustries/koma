@@ -1664,11 +1664,7 @@ class RamTest(_Served, unittest.TestCase):
         self.assertEqual(bytes(self.body.ram[0xA18:0xA1C]).hex(), bytes(nb).hex())
 
     def test_page_and_map_served(self):
-        status, headers, page = self.req("GET", "/legacy")
-        self.assertEqual(status, 200)
-        self.assertTrue(headers["Content-Type"].startswith("text/html"))
-        self.assertIn(b"<title>Koma Setup", page)
-        status, headers, page = self.req("GET", "/")  # the Koma app when built, else still the old page
+        status, headers, page = self.req("GET", "/")  # the Koma app when built, else koma-setup.html
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
         self.assertIn(b"<title>Koma</title>" if KB.app_index() else b"<title>Koma Setup", page)
@@ -1705,7 +1701,6 @@ class RamTest(_Served, unittest.TestCase):
 
 STATIC_CASES = [
     ("/", "text/html"),
-    ("/legacy", "text/html"),
     ("/manifest.webmanifest", "application/manifest+json"),
     ("/sw.js", "application/javascript"),
 ]
@@ -1739,9 +1734,9 @@ class LanTest(_Served, unittest.TestCase):
             self.assertEqual(self.req(method, path)[0], 403, (method, path))
 
     def test_token_accepted(self):
-        status, headers, page = self.req("GET", f"/legacy?token={self.token}")
+        status, headers, page = self.req("GET", f"/?token={self.token}")
         self.assertEqual(status, 200)
-        self.assertIn(b"Koma Setup", page)
+        self.assertIn(b"Koma", page)
         # any Host, any Origin that presents the token (a phone on the LAN)
         status, headers, d = self.jreq("GET", "/status", headers={"X-Koma-Token": self.token,
                                                                  "Origin": "http://192.168.1.23:8765"},
@@ -1805,15 +1800,13 @@ class _FakeApp:
 
 
 class AppServeTest(_FakeApp, _Served, unittest.TestCase):
-    def test_app_at_root_and_legacy_kept(self):
+    def test_app_at_root(self):
         status, headers, page = self.req("GET", "/")
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("text/html"))
         self.assertIn(b"<title>Koma</title>", page)
         self.assertEqual(self.req("GET", "/index.html")[2], page)
-        status, _, legacy = self.req("GET", "/legacy")
-        self.assertEqual(status, 200)
-        self.assertIn(b"<title>Koma Setup", legacy)
+        self.assertEqual(self.req("GET", "/legacy")[0], 404)
         self.assertEqual([c for t in self.body.transports for c in t.sent], [])  # no camera traffic for files
 
     def test_assets_and_types(self):
@@ -1850,7 +1843,7 @@ class AppServeTest(_FakeApp, _Served, unittest.TestCase):
     def test_app_file_never_shadows_a_bridge_root(self):
         """A file in the app's public/ named like an endpoint or a bridge file is not served (nor let past the token)."""
         d = KB.APP_DIST
-        for name in ("status", "settings", "settings-map.json", "reboot", "api", "legacy", "sw.js",
+        for name in ("status", "settings", "settings-map.json", "reboot", "api", "sw.js",
                      "manifest.webmanifest", "keys", "dial", "ram", "live", "tether", "photos"):
             (d / name).write_text("APP-SHADOW-FILE")
             self.assertIsNone(KB.app_file("/" + name), name)
@@ -1859,22 +1852,10 @@ class AppServeTest(_FakeApp, _Served, unittest.TestCase):
         status, _, d1 = self.jreq("GET", "/status")
         self.assertEqual(status, 200)
         self.assertIn("connected", d1)
-        status, _, page = self.req("GET", "/legacy")
-        self.assertIn(b"<title>Koma Setup", page)
         status, _, sw = self.req("GET", "/sw.js")
         self.assertNotIn(b"APP-SHADOW-FILE", sw)
         status, _, m = self.req("GET", "/settings-map.json")
         self.assertNotIn(b"APP-SHADOW-FILE", m)
-
-    def test_legacy_slash_redirects(self):
-        import http.client
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        conn.request("GET", "/legacy/", headers={"Host": f"127.0.0.1:{self.port}"})
-        r = conn.getresponse()
-        r.read()
-        self.assertEqual(r.status, 301)
-        self.assertEqual(r.getheader("Location"), "/legacy")
-        conn.close()
 
     def test_without_build_root_is_the_old_page(self):
         KB.APP_DIST = Path(self._tmp.name) / "missing"
@@ -1888,7 +1869,7 @@ class AppServeLanTest(_FakeApp, _Served, unittest.TestCase):
     token = "test-token-0123456789"
 
     def test_app_files_without_token(self):
-        for path in ("/", "/assets/app-1.js", "/favicon.svg", "/legacy"):
+        for path in ("/", "/assets/app-1.js", "/favicon.svg"):
             self.assertEqual(self.req("GET", path)[0], 200, path)
         self.assertEqual(self.req("GET", "/status")[0], 403)
         self.assertEqual(self.req("GET", "/shoot", headers={"Accept": "text/html"})[0], 403)

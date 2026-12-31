@@ -625,10 +625,7 @@ class OnboardE2E(unittest.TestCase):
             # the same build never shows two numbers: one row when nothing is to update
             self.assertEqual(pg.locator("[data-testid=upd-here]").count(), 0 if build == F.PACKAGE_BUILD else 1)
             self.assertEqual(pg.locator("[data-testid=update-install]").count(), 0, f"no install over {build:08X}")
-            # the return is offered, with the fact that it was tried over the first Koma firmware only (a release tag
-            # does not show the firmware)
-            self.assertEqual(pg.inner_text("[data-testid=update-untried]").strip(),
-                             "This return has been tested on the first Koma firmware only.")
+            self.assertEqual(pg.locator("[data-testid=update-untried]").count(), 0)
 
     def test_setup_keeps_a_build_it_is_not_known_to_replace(self):
         """Setup on a camera already running Koma writes nothing: Your camera turns the plan into the short one."""

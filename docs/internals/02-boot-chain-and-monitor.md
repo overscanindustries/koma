@@ -2,7 +2,7 @@
 
 At reset the Monitor 1.00 bootloader (OneNAND block 0) reads the main-info header, two GPIO inputs and an optional card file, then either copies the application to RAM and jumps to `0x1c000`, loads a card image into RAM without touching flash, runs its own flash updater, or drops to a UART console. The normal path checks only the header, never the body checksum, which is why a modified image with a valid header boots. On hardware only the normal flash path has run, on stock, generation 1 and generation 2 Koma firmware on both bodies. Every other path is known from executing the captured Monitor in the emulator. State as of 2026-11-08.
 
-Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [features](evidence-ledger.md). `EMU` here means the original instructions ran with supplied reset, GPIO, SD and CPU1 inputs. Addresses below `0x1c000` are Monitor addresses. Related: [01 memory map](01-hardware-and-memory-map.md), [03 image format](03-firmware-image-and-update-format.md), [04 application](04-application-architecture.md), [08 card scripts and terminal](08-card-scripts-and-service-terminal.md), [09 recovery](09-recovery-and-failure-modes.md), [10 emulator](10-emulator-and-tooling.md), [address index](address-index.md#monitor-code).
+Tags: `HW`, `EMU`, `STATIC`, `INFERRED`, defined in [index](README.md). `EMU` here means the original instructions ran with supplied reset, GPIO, SD and CPU1 inputs. Addresses below `0x1c000` are Monitor addresses. Related: [01 memory map](01-hardware-and-memory-map.md), [03 image format](03-firmware-image-and-update-format.md), [04 application](04-application-architecture.md), [08 card scripts and terminal](08-card-scripts-and-service-terminal.md), [09 recovery](09-recovery-and-failure-modes.md), [10 emulator](10-emulator-and-tooling.md), [address index](address-index.md#monitor-code).
 
 ## Key addresses
 
@@ -280,19 +280,19 @@ A zero return selects the console, not the card scanner; a non-zero return reset
 
 ## Evidence
 
-- [../../analysis/monitor-recovery/capture-analysis/analysis.json](../../analysis/monitor-recovery/capture-analysis/analysis.json) (Monitor header, payload and window hashes)
-- [../../analysis/monitor-recovery/emulated-card-loader.json](../../analysis/monitor-recovery/emulated-card-loader.json), [../../analysis/monitor-recovery/emulated-console.json](../../analysis/monitor-recovery/emulated-console.json), [../../analysis/monitor-recovery/conclusions.json](../../analysis/monitor-recovery/conclusions.json)
-- [../../analysis/captured-monitor-emulation/verification-summary.json](../../analysis/captured-monitor-emulation/verification-summary.json), [../../analysis/captured-monitor-emulation/verified-through-main-task.json](../../analysis/captured-monitor-emulation/verified-through-main-task.json), [../../analysis/captured-monitor-emulation/ram-boot-summary.json](../../analysis/captured-monitor-emulation/ram-boot-summary.json)
-- [../../analysis/monitor-boot-decisions/emulated-boot-decisions.json](../../analysis/monitor-boot-decisions/emulated-boot-decisions.json) (15 cases)
-- [../../analysis/session-launch/fallback-conditions.json](../../analysis/session-launch/fallback-conditions.json) (288-case matrix, integrated runs)
-- [../../analysis/monitor-reinstall/report.json](../../analysis/monitor-reinstall/report.json)
-- [../../analysis/ram-application-lifecycle/verification-summary.json](../../analysis/ram-application-lifecycle/verification-summary.json), [../../analysis/ram-marker/fixture-manifest-type7.json](../../analysis/ram-marker/fixture-manifest-type7.json)
-- [../../analysis/ram-activation/terminal-handoff/emulated-terminal-handoff.json](../../analysis/ram-activation/terminal-handoff/emulated-terminal-handoff.json), [../../analysis/ram-activation/emulated-monitor-return.json](../../analysis/ram-activation/emulated-monitor-return.json)
-- [../../analysis/script-monitor-entry/README.md](../../analysis/script-monitor-entry/README.md) (type-5 route, wrapper, pulse spacing)
-- [../../analysis/flash-failure-real-monitor/README.md](../../analysis/flash-failure-real-monitor/README.md) (interrupted-update recovery, Monitor SD path never run on hardware)
-- [../../analysis/sdhc/controller/README.md](../../analysis/sdhc/controller/README.md) (separate Monitor SD driver)
-- [../../analysis/module-loader/README.md](../../analysis/module-loader/README.md), [../../analysis/sdhc/irom-fallback/README.md](../../analysis/sdhc/irom-fallback/README.md), [../../analysis/sdhc/driver/README.md](../../analysis/sdhc/driver/README.md) (loader hook, card then `/IROM`)
-- [../../analysis/hw-tests/2026-11-07-spare.md](../../analysis/hw-tests/2026-11-07-spare.md), [../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md](../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md) (generation 2 boots on both bodies; 64 GB card falls back to `/IROM`)
-- [../../archive/STATUS.md](../../archive/STATUS.md) section 1 (restore of official 2.40 over generation 1 on the spare)
-- [../../analysis/usb-first-contact/README.md](../../analysis/usb-first-contact/README.md), [../../analysis/spare-usb/README.md](../../analysis/spare-usb/README.md) (official update on the spare)
-- [../../tools/emulate_captured_monitor_boot.py](../../tools/emulate_captured_monitor_boot.py), [../../tools/emulate_monitor_reinstall.py](../../tools/emulate_monitor_reinstall.py), [../../tools/emulate_monitor_console.py](../../tools/emulate_monitor_console.py), [../../tools/emulate_monitor_return.py](../../tools/emulate_monitor_return.py), [../../tools/make_monitor_elf.py](../../tools/make_monitor_elf.py)
+- ../../analysis/monitor-recovery/capture-analysis/analysis.json (Monitor header, payload and window hashes)
+- ../../analysis/monitor-recovery/emulated-card-loader.json, ../../analysis/monitor-recovery/emulated-console.json, ../../analysis/monitor-recovery/conclusions.json
+- ../../analysis/captured-monitor-emulation/verification-summary.json, ../../analysis/captured-monitor-emulation/verified-through-main-task.json, ../../analysis/captured-monitor-emulation/ram-boot-summary.json
+- ../../analysis/monitor-boot-decisions/emulated-boot-decisions.json (15 cases)
+- ../../analysis/session-launch/fallback-conditions.json (288-case matrix, integrated runs)
+- ../../analysis/monitor-reinstall/report.json
+- ../../analysis/ram-application-lifecycle/verification-summary.json, ../../analysis/ram-marker/fixture-manifest-type7.json
+- ../../analysis/ram-activation/terminal-handoff/emulated-terminal-handoff.json, ../../analysis/ram-activation/emulated-monitor-return.json
+- ../../analysis/script-monitor-entry/README.md (type-5 route, wrapper, pulse spacing)
+- ../../analysis/flash-failure-real-monitor/README.md (interrupted-update recovery, Monitor SD path never run on hardware)
+- ../../analysis/sdhc/controller/README.md (separate Monitor SD driver)
+- ../../analysis/module-loader/README.md, ../../analysis/sdhc/irom-fallback/README.md, ../../analysis/sdhc/driver/README.md (loader hook, card then `/IROM`)
+- ../../analysis/hw-tests/2026-11-07-spare.md, ../../analysis/hw-tests/RUNBOOK-2026-11-08-PM.md (generation 2 boots on both bodies; 64 GB card falls back to `/IROM`)
+- ../../archive/STATUS.md section 1 (restore of official 2.40 over generation 1 on the spare)
+- ../../analysis/usb-first-contact/README.md, ../../analysis/spare-usb/README.md (official update on the spare)
+- ../../tools/emulate_captured_monitor_boot.py, ../../tools/emulate_monitor_reinstall.py, ../../tools/emulate_monitor_console.py, ../../tools/emulate_monitor_return.py, ../../tools/make_monitor_elf.py
